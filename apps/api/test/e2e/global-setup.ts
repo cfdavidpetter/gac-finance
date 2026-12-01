@@ -7,10 +7,12 @@ import { e2eEnv } from './env.js';
  * E2E runs the real app against:
  * - an isolated Postgres and Redis (Testcontainers), with the Prisma migrations applied;
  * - the real Keycloak from the root docker-compose (`make up`), so tokens, password policy and
- *   Admin API behavior are the real ones.
+ *   Admin API behavior are the real ones;
+ * - the real Formance Ledger from the same stack, in a ledger created for this run only.
  */
 export default async function setup(): Promise<() => Promise<void>> {
   await assertKeycloakIsUp();
+  const ledgerName = await createLedger();
 
   const [postgres, redis] = await Promise.all([
     new PostgreSqlContainer('postgres:17-alpine')
@@ -28,7 +30,13 @@ export default async function setup(): Promise<() => Promise<void>> {
   });
 
   // Test workers inherit this environment; AppConfig reads it at boot.
-  Object.assign(process.env, e2eEnv, { DATABASE_URL: databaseUrl, REDIS_URL: redis.getConnectionUrl(), LOG_LEVEL: 'error' });
+  Object.assign(process.env, e2eEnv, {
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: redis.getConnectionUrl(),
+    LEDGER_NAME: ledgerName,
+    OUTBOX_POLL_INTERVAL_MS: '100',
+    LOG_LEVEL: 'error',
+  });
 
   return async () => {
     await Promise.all([postgres.stop(), redis.stop()]);
@@ -45,5 +53,18 @@ async function assertKeycloakIsUp(): Promise<void> {
     throw new Error(`Keycloak is not reachable at ${url} (${String(error)}). Run \`make up\` at the repo root first.`, {
       cause: error,
     });
+  }
+}
+
+/** A new ledger per run: balances never leak between runs, and the dev ledger is never touched. */
+async function createLedger(): Promise<string> {
+  const name = `e2e-${Date.now()}`;
+  const url = `${e2eEnv.LEDGER_URL}/v2/${name}`;
+  try {
+    const res = await fetch(url, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(3000) });
+    if (res.ok) return name;
+    throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+  } catch (error) {
+    throw new Error(`Could not create a ledger at ${url} (${String(error)}). Run \`make up\` at the repo root first.`, { cause: error });
   }
 }

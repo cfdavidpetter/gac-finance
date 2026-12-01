@@ -1,9 +1,10 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { ErrorCodes, type ErrorResponse, type TokenSetResponse, type UserResponse } from '@gac/contracts';
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../session-cookies';
 import { callApi, isError } from './api-client';
-import { writeSession } from './session';
+import { clearSession, readRefreshToken, writeSession } from './session';
 
 const TRACE_ID = /^[\w-]{8,64}$/;
 
@@ -49,6 +50,40 @@ export async function establishSession(tokens: TokenSetResponse, traceId: string
   if (isError(me)) return json(me.body, me.status);
 
   const response = json(me.body, status);
+  await writeSession(response, tokens);
+  return response;
+}
+
+type UserCall = { method?: 'GET' | 'POST'; body?: unknown; headers?: Record<string, string> };
+
+/**
+ * Calls the API on behalf of the signed-in browser and relays the answer. When the access token is missing
+ * or expired, renews the session once with the refresh token, retries, and writes the new cookies.
+ * Without a usable session, answers 401 and clears the cookies, so the client goes to sign in.
+ */
+export async function callApiAsUser(request: NextRequest, path: string, call: UserCall = {}): Promise<NextResponse> {
+  const traceId = traceIdOf(request);
+  const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+
+  if (accessToken) {
+    const result = await callApi(path, { ...call, accessToken, traceId });
+    if (result.status !== 401) return json(result.body, result.status);
+  }
+
+  const refreshToken = await readRefreshToken(request.cookies.get(REFRESH_TOKEN_COOKIE)?.value);
+  const refreshed = refreshToken
+    ? await callApi<TokenSetResponse>('/auth/refresh', { method: 'POST', body: { refreshToken }, traceId, clientIp: clientIpOf(request) })
+    : null;
+  if (!refreshed || isError(refreshed)) {
+    const body: ErrorResponse = { statusCode: 401, traceId, errors: [{ code: ErrorCodes.INVALID_REFRESH_TOKEN, message: 'Session expired' }] };
+    const response = json(body, 401);
+    clearSession(response);
+    return response;
+  }
+
+  const tokens = refreshed.body as TokenSetResponse;
+  const result = await callApi(path, { ...call, accessToken: tokens.accessToken, traceId });
+  const response = json(result.body, result.status);
   await writeSession(response, tokens);
   return response;
 }

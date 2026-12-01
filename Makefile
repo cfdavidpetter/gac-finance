@@ -10,8 +10,9 @@ env: ## Create .env from .env.example (never overwrites)
 	@test -f .env && echo ".env already exists" || (cp .env.example .env && echo ".env created")
 
 up: env ## Build and start everything (infra, API and web) and wait until healthy
-	$(COMPOSE) up -d --build --wait
+	$(COMPOSE) up -d --wait ledger
 	@$(MAKE) --no-print-directory ledger-init
+	$(COMPOSE) up -d --build --wait
 
 infra: env ## Start only Postgres, Keycloak, Ledger and Redis (to run API and web with pnpm dev)
 	$(COMPOSE) up -d --wait postgres keycloak ledger redis

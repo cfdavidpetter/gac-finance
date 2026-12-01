@@ -1,4 +1,4 @@
-/** Keycloak settings of the local docker-compose stack. Any of them can be overridden by the environment. */
+/** Keycloak and ledger of the local docker-compose stack. Any of them can be overridden by the environment. */
 const defaults = {
   KEYCLOAK_URL: 'http://localhost:8080',
   KEYCLOAK_ISSUER: 'http://localhost:8080/realms/gac-finance',
@@ -8,6 +8,7 @@ const defaults = {
   KEYCLOAK_CLIENT_SECRET: 'dev-api-secret-change-me',
   KEYCLOAK_ADMIN_CLIENT_ID: 'gac-finance-admin',
   KEYCLOAK_ADMIN_CLIENT_SECRET: 'dev-admin-secret-change-me',
+  LEDGER_URL: 'http://localhost:3068',
 };
 
 export const e2eEnv = Object.fromEntries(

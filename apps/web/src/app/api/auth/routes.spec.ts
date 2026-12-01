@@ -1,8 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeSession } from '@/lib/server/session';
 import { envelope, fakeFetch } from '@/test/fake-api';
-import { TEST_API_URL, tokens, user, useTestServerEnv } from '@/test/server-env';
+import { sessionCookies, TEST_API_URL, tokens, user, useTestServerEnv } from '@/test/server-env';
 import { GET as refresh } from './refresh/route';
 import { POST as signIn } from './signin/route';
 import { POST as signOut } from './signout/route';
@@ -16,16 +15,6 @@ function post(path: string, body?: unknown, headers: Record<string, string> = {}
     headers: { 'content-type': 'application/json', ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   });
-}
-
-/** Cookie header of a real session, as the browser would send it back. */
-async function sessionCookies(): Promise<string> {
-  const response = NextResponse.json({});
-  await writeSession(response, tokens);
-  return response.cookies
-    .getAll()
-    .map((c) => `${c.name}=${c.value}`)
-    .join('; ');
 }
 
 beforeEach(() => {

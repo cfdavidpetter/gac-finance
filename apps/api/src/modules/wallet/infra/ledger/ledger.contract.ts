@@ -1,0 +1,64 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import type { LedgerAccountProvisioner, LedgerBalanceReader, LedgerTransactionWriter } from '../../app/ports/Ledger.js';
+import { LedgerAccountRef } from '../../domain/vo/LedgerAccountRef.js';
+import { Money } from '../../domain/vo/Money.js';
+
+type Ledger = LedgerAccountProvisioner & LedgerTransactionWriter & LedgerBalanceReader;
+
+/**
+ * Behavior every ledger adapter must have. Runs against the in-memory ledger (unit) and Formance (e2e),
+ * so the use case tests that rely on the in-memory one stay true for the real ledger.
+ */
+export function describeLedgerContract(name: string, makeLedger: () => Ledger): void {
+  describe(`ledger contract: ${name}`, () => {
+    const wallet = () => LedgerAccountRef.userWallet(randomUUID());
+    const deposit = (to: LedgerAccountRef, cents: number, reference = `op:${randomUUID()}`) => ({
+      reference,
+      postings: [{ from: LedgerAccountRef.externalFunding(), to, amount: Money.of(cents) }],
+      metadata: { operationId: reference },
+    });
+
+    it('a provisioned account starts at zero', async () => {
+      const ledger = makeLedger();
+      const account = wallet();
+      await ledger.provision(account, { walletId: account.ownerId! });
+      expect((await ledger.balanceOf(account, 'BRL')).cents).toBe(0n);
+    });
+
+    it('an account never used has balance zero', async () => {
+      expect((await makeLedger().balanceOf(wallet(), 'BRL')).cents).toBe(0n);
+    });
+
+    it('a deposit from external funding credits the wallet', async () => {
+      const ledger = makeLedger();
+      const account = wallet();
+      const result = await ledger.post(deposit(account, 10_050));
+      expect(result).toEqual({ kind: 'posted', ledgerTransactionId: expect.any(String) });
+      expect((await ledger.balanceOf(account, 'BRL')).cents).toBe(10_050n);
+    });
+
+    it('posting the same reference twice moves the money once and answers the same transaction', async () => {
+      const ledger = makeLedger();
+      const account = wallet();
+      const tx = deposit(account, 500);
+      const first = await ledger.post(tx);
+      const second = await ledger.post(tx);
+      expect(second).toEqual(first);
+      expect((await ledger.balanceOf(account, 'BRL')).cents).toBe(500n);
+    });
+
+    it('refuses to take a user wallet below zero', async () => {
+      const ledger = makeLedger();
+      const from = wallet();
+      await ledger.post(deposit(from, 100));
+      const result = await ledger.post({
+        reference: `op:${randomUUID()}`,
+        postings: [{ from, to: wallet(), amount: Money.of(101) }],
+        metadata: {},
+      });
+      expect(result).toMatchObject({ kind: 'rejected', code: 'INSUFFICIENT_FUND' });
+      expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(100n);
+    });
+  });
+}

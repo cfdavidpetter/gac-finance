@@ -122,6 +122,8 @@ services:
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${GAC_ADMIN_CLIENT_SECRET}
       TRUST_PROXY: uniquelocal
       REDIS_URL: redis://redis:6379
+      LEDGER_URL: http://ledger:3068
+      LEDGER_NAME: ${LEDGER_NAME}
     ports:
       - "${API_PORT:-3333}:3333"
     depends_on:
@@ -130,6 +132,8 @@ services:
       keycloak:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      ledger:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck-defaults

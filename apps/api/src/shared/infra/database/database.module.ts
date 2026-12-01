@@ -28,7 +28,7 @@ import type { DB } from './types.js';
     OutboxRepository,
     { provide: UNIT_OF_WORK, useClass: KyselyUnitOfWork },
   ],
-  exports: [KYSELY, TransactionContext, UnitOfWorkRegistry, UNIT_OF_WORK],
+  exports: [KYSELY, TransactionContext, UnitOfWorkRegistry, UNIT_OF_WORK, OutboxRepository],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}

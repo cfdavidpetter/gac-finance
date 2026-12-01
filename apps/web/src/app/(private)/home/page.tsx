@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { Brand } from '@/components/Brand';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SignOutButton } from '@/features/auth/components/SignOutButton';
+import { BalanceCard } from '@/features/wallet/components/BalanceCard';
 import { getCurrentUser } from '@/lib/server/current-user';
 
 export const metadata: Metadata = { title: 'Início' };
@@ -34,6 +35,7 @@ async function Profile() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Olá, {user.firstName}!</h1>
+      <BalanceCard />
       <Card>
         <CardHeader>
           <CardTitle>Seus dados</CardTitle>
@@ -62,6 +64,7 @@ function ProfileSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Carregando">
       <div className="h-8 w-48 animate-pulse rounded-md bg-muted" />
+      <div className="h-32 animate-pulse rounded-xl bg-muted" />
       <div className="h-40 animate-pulse rounded-xl bg-muted" />
     </div>
   );

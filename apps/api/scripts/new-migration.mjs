@@ -1,8 +1,10 @@
 // Creates a migration from the diff between the existing migrations and schema.prisma.
-// Uses `migrate diff` instead of `migrate dev`, so it needs no shadow database (the app user has no CREATEDB).
+// Prisma replays the migrations in a shadow database to diff them: a throwaway Postgres container is used,
+// so the local database state does not matter and the app user needs no CREATEDB.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PostgreSqlContainer } from '@testcontainers/postgresql';
 
 const name = process.argv[2];
 if (!name || !/^[a-z0-9_]+$/.test(name)) {
@@ -14,12 +16,18 @@ const dir = 'prisma/migrations';
 mkdirSync(dir, { recursive: true });
 const hasMigrations = readdirSync(dir).some((f) => /^\d{14}_/.test(f));
 
-const from = hasMigrations ? ['--from-migrations', dir] : ['--from-empty'];
-const sql = execFileSync(
-  'prisma',
-  ['migrate', 'diff', ...from, '--to-schema', 'prisma/schema.prisma', '--script'],
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-);
+const shadow = hasMigrations ? await new PostgreSqlContainer('postgres:17-alpine').start() : null;
+let sql;
+try {
+  const from = hasMigrations ? ['--from-migrations', dir] : ['--from-empty'];
+  sql = execFileSync('prisma', ['migrate', 'diff', ...from, '--to-schema', 'prisma/schema.prisma', '--script'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, ...(shadow ? { SHADOW_DATABASE_URL: shadow.getConnectionUri() } : {}) },
+  });
+} finally {
+  await shadow?.stop();
+}
 
 if (!sql.trim() || /^-- This is an empty migration/.test(sql.trim())) {
   console.log('schema.prisma has no changes');

@@ -11,6 +11,8 @@ const validEnv = {
   KEYCLOAK_CLIENT_SECRET: 'secret',
   KEYCLOAK_ADMIN_CLIENT_ID: 'gac-finance-admin',
   KEYCLOAK_ADMIN_CLIENT_SECRET: 'admin-secret',
+  LEDGER_URL: 'http://ledger:3068/',
+  LEDGER_NAME: 'gac-finance',
 };
 
 describe('AppConfig', () => {
@@ -20,6 +22,12 @@ describe('AppConfig', () => {
     expect(config.httpTimeoutMs).toBe(5000);
     expect(config.keycloak.url).toBe('http://keycloak:8080');
     expect(config.keycloak.issuer).toBe('http://localhost:8080/realms/gac-finance');
+    expect(config.ledger).toEqual({ url: 'http://ledger:3068', name: 'gac-finance' });
+    expect(config.outboxPollIntervalMs).toBe(1000);
+  });
+
+  it('rejects a ledger name that would break the ledger URL', () => {
+    expect(() => AppConfig.fromEnv({ ...validEnv, LEDGER_NAME: 'a/b' })).toThrow(/LEDGER_NAME/);
   });
 
   it('coerces numeric variables', () => {

@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { messageFor } from '@/lib/errors';
 import { useSignUp } from '../hooks';
 import { SignUpFormSchema, type SignUpFormValues } from '../schemas';
-import { FormAlert } from './FormAlert';
+import { FormAlert } from '@/components/FormAlert';
 
 export function SignUpForm() {
   const signUp = useSignUp();

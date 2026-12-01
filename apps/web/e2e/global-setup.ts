@@ -1,7 +1,7 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
-import { API_PORT, API_URL, E2E_EMAIL_PREFIX, keycloak, WEB_PORT, WEB_URL } from './stack';
+import { API_PORT, API_URL, E2E_EMAIL_PREFIX, keycloak, ledgerUrl, WEB_PORT, WEB_URL } from './stack';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const API_DIR = fileURLToPath(new URL('../../api/', import.meta.url));
@@ -12,12 +12,13 @@ const WEB_DIR = fileURLToPath(new URL('../', import.meta.url));
  * - Postgres via Testcontainers, with the API migrations applied;
  * - the built API on API_PORT;
  * - the built web app (`next start`, production mode) on WEB_PORT, pointing at that API;
- * - the real Keycloak from the root docker-compose (`make up`).
+ * - the real Keycloak and Formance Ledger from the root docker-compose (`make up`), with a ledger for this run.
  * The web app must be built before (`pnpm test:e2e` does it).
  */
 export default async function globalSetup(): Promise<() => Promise<void>> {
   await assertKeycloakIsUp();
   await assertPortsAreFree();
+  const ledgerName = await createLedger();
 
   const postgres = await new PostgreSqlContainer('postgres:17-alpine')
     .withDatabase('gac_finance_web_e2e')
@@ -60,6 +61,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           KEYCLOAK_ADMIN_CLIENT_ID: keycloak.adminClientId,
           KEYCLOAK_ADMIN_CLIENT_SECRET: keycloak.adminClientSecret,
           TRUST_PROXY: 'loopback',
+          LEDGER_URL: ledgerUrl,
+          LEDGER_NAME: ledgerName,
+          OUTBOX_POLL_INTERVAL_MS: '200',
           // Every browser test comes from the same address; the limits themselves are covered by the API e2e.
           RATE_LIMIT_SIGNIN: '1000/60',
           RATE_LIMIT_SIGNUP: '1000/60',
@@ -123,6 +127,18 @@ async function assertKeycloakIsUp(): Promise<void> {
   } catch (error) {
     throw new Error(`Keycloak is not reachable at ${url}. Run \`make up\` at the repo root first.`, { cause: error });
   }
+}
+
+async function createLedger(): Promise<string> {
+  const name = `web-e2e-${Date.now()}`;
+  const url = `${ledgerUrl}/v2/${name}`;
+  const res = await fetch(url, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(3000) }).catch(
+    (error: unknown) => {
+      throw new Error(`Formance Ledger is not reachable at ${ledgerUrl}. Run \`make up\` at the repo root first.`, { cause: error });
+    },
+  );
+  if (!res.ok) throw new Error(`Could not create the ledger ${name}: HTTP ${res.status} ${await res.text()}`);
+  return name;
 }
 
 async function deleteTestUsersFromKeycloak(): Promise<void> {

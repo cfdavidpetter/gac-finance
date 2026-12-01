@@ -4,13 +4,12 @@ import type { Kysely } from 'kysely';
 import { BaseKyselyRepository } from '../../../../shared/infra/database/BaseKyselyRepository.js';
 import { TransactionContext } from '../../../../shared/infra/database/TransactionContext.js';
 import { KYSELY } from '../../../../shared/infra/database/tokens.js';
+import { isUniqueViolation } from '../../../../shared/infra/database/isUniqueViolation.js';
 import type { DB } from '../../../../shared/infra/database/types.js';
 import type { User } from '../../domain/aggregates/User.js';
 import { EmailAlreadyRegisteredException } from '../../domain/exceptions/EmailAlreadyRegisteredException.js';
 import type { UserRepository } from '../../domain/repositories/UserRepository.js';
 import { UserPersistenceMapper } from './UserPersistenceMapper.js';
-
-const UNIQUE_VIOLATION = '23505';
 
 @Injectable()
 export class KyselyUserRepository extends BaseKyselyRepository implements UserRepository, UowRepository<User> {
@@ -58,9 +57,4 @@ export class KyselyUserRepository extends BaseKyselyRepository implements UserRe
   async delete(user: User): Promise<void> {
     await this.qb().deleteFrom('users').where('id', '=', user.id.value).execute();
   }
-}
-
-function isUniqueViolation(error: unknown, constraint: string): boolean {
-  const e = error as { code?: unknown; constraint?: unknown };
-  return e?.code === UNIQUE_VIOLATION && e.constraint === constraint;
 }

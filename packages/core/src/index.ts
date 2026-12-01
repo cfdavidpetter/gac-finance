@@ -3,6 +3,7 @@ export * from './base/RequestDto.js';
 export * from './base/UseCase.js';
 export * from './base/ValueObject.js';
 export * from './events/DomainEvent.js';
+export * from './events/EventHandler.js';
 export * from './exceptions/DomainException.js';
 export * from './exceptions/HttpException.js';
 export * from './ports.js';

@@ -16,7 +16,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['src/**/*.spec.ts'],
-          setupFiles: ['reflect-metadata'],
+          setupFiles: ['test/unit-setup.ts'],
         },
       },
       {

@@ -13,15 +13,24 @@ export class ApiError extends Error {
   }
 }
 
-/** Browser-side call to the BFF (same origin). Throws ApiError for non-2xx answers. */
-export async function postJson<T>(url: string, body?: unknown): Promise<T> {
+/** Browser-side GET to the BFF (same origin). Throws ApiError for non-2xx answers. */
+export function getJson<T>(url: string): Promise<T> {
+  return request<T>(url, { method: 'GET' });
+}
+
+/** Browser-side POST to the BFF (same origin). Throws ApiError for non-2xx answers. */
+export function postJson<T>(url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  return request<T>(url, {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function request<T>(url: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    response = await fetch(url, init);
   } catch {
     throw new ApiError(0, undefined, 'network error');
   }

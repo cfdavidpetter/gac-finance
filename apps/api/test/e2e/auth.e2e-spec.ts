@@ -55,7 +55,6 @@ describe('POST /auth/signup', () => {
     const event = events.find((e) => (e.payload as { userId: string }).userId === row.id);
     expect(event).toBeDefined();
     expect(event!.payload).toEqual({ userId: row.id, email: created.email, firstName: 'Ana', lastName: 'Souza' });
-    expect(event!.published_at).toBeNull();
 
     expect(await keycloakUserExists(created.email)).toBe(true);
   });

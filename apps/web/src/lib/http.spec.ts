@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { envelope, fakeFetch } from '../test/fake-api';
-import { ApiError, postJson } from './http';
+import { ApiError, getJson, postJson } from './http';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -28,5 +28,20 @@ describe('postJson', () => {
   it('throws ApiError with status 0 on network failure', async () => {
     fakeFetch().reply(new TypeError('Failed to fetch'));
     await expect(postJson('/api/x')).rejects.toMatchObject({ status: 0, code: undefined });
+  });
+
+  it('sends extra headers, keeping the JSON content type', async () => {
+    const api = fakeFetch().reply({ status: 201, body: {} });
+    await postJson('/api/x', {}, { 'Idempotency-Key': 'key-1', 'content-type': 'text/plain' });
+    expect(api.calls[0]?.headers).toMatchObject({ 'idempotency-key': 'key-1', 'content-type': 'application/json' });
+  });
+});
+
+describe('getJson', () => {
+  it('gets JSON and throws ApiError with the envelope code', async () => {
+    const api = fakeFetch().reply({ status: 200, body: { id: 'w1' } }, { status: 404, body: envelope(404, 'WALLET_NOT_FOUND') });
+    await expect(getJson('/api/wallet')).resolves.toEqual({ id: 'w1' });
+    expect(api.calls[0]).toMatchObject({ url: '/api/wallet', method: 'GET' });
+    await expect(getJson('/api/wallet')).rejects.toMatchObject({ status: 404, code: 'WALLET_NOT_FOUND' });
   });
 });

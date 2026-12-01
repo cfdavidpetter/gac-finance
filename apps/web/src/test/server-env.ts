@@ -1,4 +1,6 @@
+import { NextResponse } from 'next/server';
 import { resetServerConfig } from '@/lib/server/config';
+import { writeSession } from '@/lib/server/session';
 
 export const TEST_API_URL = 'http://api.test';
 
@@ -24,3 +26,13 @@ export const user = {
   lastName: 'Souza',
   createdAt: '2026-12-01T12:00:00.000Z',
 };
+
+/** Cookie header of a real session, as the browser would send it back. */
+export async function sessionCookies(): Promise<string> {
+  const response = NextResponse.json({});
+  await writeSession(response, tokens);
+  return response.cookies
+    .getAll()
+    .map((c) => `${c.name}=${c.value}`)
+    .join('; ');
+}

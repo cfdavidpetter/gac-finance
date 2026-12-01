@@ -1,0 +1,21 @@
+import { HttpException, NotFoundException, ServiceUnavailableException } from '@gac/core';
+import { ErrorCodes } from '@gac/contracts';
+
+/** The wallet is created right after sign up, asynchronously: for a moment it may not exist yet. */
+export class WalletNotFoundException extends NotFoundException {
+  constructor() {
+    super([{ code: ErrorCodes.WALLET_NOT_FOUND, message: 'Wallet not found' }]);
+  }
+}
+
+export class LedgerUnavailableException extends ServiceUnavailableException {
+  constructor() {
+    super([{ code: ErrorCodes.LEDGER_UNAVAILABLE, message: 'Ledger is unavailable, try again later' }]);
+  }
+}
+
+export class LedgerRejectedException extends HttpException {
+  constructor(reason: string) {
+    super([{ code: ErrorCodes.LEDGER_REJECTED, message: `Operation refused by the ledger: ${reason}` }], 422);
+  }
+}

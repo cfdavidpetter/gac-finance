@@ -30,3 +30,46 @@ model OutboxEvent {
 
   @@map("outbox_events")
 }
+
+/// One per user. The balance lives in the ledger, never here.
+model Wallet {
+  id        String   @id @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  currency  String
+  /// PROVISIONING | ACTIVE | BLOCKED
+  status    String
+  version   Int      @default(0)
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+
+  operations Operation[]
+
+  @@map("wallets")
+}
+
+/// Intent of a money movement and its link to the ledger transaction.
+model Operation {
+  id                  String   @id @db.Uuid
+  /// DEPOSIT
+  type                String
+  /// PENDING | POSTED | FAILED
+  status              String
+  amountCents         BigInt   @map("amount_cents")
+  currency            String
+  walletId            String   @map("wallet_id") @db.Uuid
+  initiatedBy         String   @map("initiated_by") @db.Uuid
+  idempotencyKey      String   @map("idempotency_key")
+  requestHash         String   @map("request_hash")
+  ledgerTransactionId String?  @map("ledger_transaction_id")
+  failureCode         String?  @map("failure_code")
+  failureMessage      String?  @map("failure_message")
+  version             Int      @default(0)
+  createdAt           DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @map("updated_at") @db.Timestamptz(3)
+
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@unique([initiatedBy, idempotencyKey])
+  @@index([walletId, createdAt])
+  @@map("operations")
+}

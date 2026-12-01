@@ -24,7 +24,40 @@ export interface OutboxEventsTable {
   last_error: string | null;
 }
 
+export interface WalletsTable {
+  id: string;
+  user_id: string;
+  currency: string;
+  status: string;
+  version: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** pg returns BIGINT as a string; it is written as a string too, so no precision is lost. */
+type BigIntColumn = ColumnType<string, string, string>;
+
+export interface OperationsTable {
+  id: string;
+  type: string;
+  status: string;
+  amount_cents: BigIntColumn;
+  currency: string;
+  wallet_id: string;
+  initiated_by: string;
+  idempotency_key: string;
+  request_hash: string;
+  ledger_transaction_id: string | null;
+  failure_code: string | null;
+  failure_message: string | null;
+  version: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface DB {
   users: UsersTable;
   outbox_events: OutboxEventsTable;
+  wallets: WalletsTable;
+  operations: OperationsTable;
 }

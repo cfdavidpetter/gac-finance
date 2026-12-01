@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { messageFor } from '@/lib/errors';
 import { useSignIn } from '../hooks';
 import { SignInFormSchema, type SignInFormValues } from '../schemas';
-import { FormAlert } from './FormAlert';
+import { FormAlert } from '@/components/FormAlert';
 
 export function SignInForm() {
   const searchParams = useSearchParams();

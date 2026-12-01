@@ -11,6 +11,7 @@ type ApiRequest = {
   traceId?: string;
   /** Browser address, forwarded so the API can rate limit per client instead of per BFF. */
   clientIp?: string;
+  headers?: Record<string, string>;
 };
 
 const TIMEOUT_MS = 10_000;
@@ -18,9 +19,9 @@ const TIMEOUT_MS = 10_000;
 /** Calls the gac-finance API from the server. Never throws: an unreachable API becomes a 503 envelope. */
 export async function callApi<T>(
   path: string,
-  { method = 'GET', body, accessToken, traceId, clientIp }: ApiRequest = {},
+  { method = 'GET', body, accessToken, traceId, clientIp, headers: extra }: ApiRequest = {},
 ): Promise<ApiResult<T>> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { ...extra, accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   if (traceId) headers['x-trace-id'] = traceId;

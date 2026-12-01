@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { centsFromInput, formatCents, inputFromCents } from './money';
+
+describe('formatCents', () => {
+  it.each([
+    ['0', 'R$ 0,00'],
+    ['5', 'R$ 0,05'],
+    ['10050', 'R$ 100,50'],
+    ['125000', 'R$ 1.250,00'],
+    ['5000000', 'R$ 50.000,00'],
+    ['-8000', '-R$ 80,00'],
+    ['123456789012345678', 'R$ 1.234.567.890.123.456,78'],
+  ])('%s -> %s', (cents, text) => {
+    expect(formatCents(cents)).toBe(text);
+  });
+});
+
+describe('currency input', () => {
+  it.each([
+    ['', '0'],
+    ['1', '1'],
+    ['0,10', '10'],
+    ['R$ 1.234,56', '123456'],
+    ['abc', '0'],
+    ['0000100', '100'],
+  ])('%j -> %s cents', (text, cents) => {
+    expect(centsFromInput(text)).toBe(cents);
+  });
+
+  it('caps the number of digits', () => {
+    expect(centsFromInput('9'.repeat(20))).toHaveLength(12);
+  });
+
+  it('shows cents without the currency symbol', () => {
+    expect(inputFromCents('0')).toBe('0,00');
+    expect(inputFromCents('123456')).toBe('1.234,56');
+  });
+});
