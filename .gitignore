@@ -1,0 +1,20 @@
+# env
+.env
+.env.*
+!.env.example
+
+# deps and build
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# logs
+*.log

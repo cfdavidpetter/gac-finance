@@ -1,0 +1,45 @@
+SHELL := /bin/bash
+COMPOSE := docker compose
+
+.PHONY: help env up ledger-init down reset logs ps psql smoke
+
+help: ## List the commands
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
+
+env: ## Create .env from .env.example (never overwrites)
+	@test -f .env && echo ".env already exists" || (cp .env.example .env && echo ".env created")
+
+up: env ## Start Postgres, Keycloak and Formance Ledger and wait until healthy
+	$(COMPOSE) up -d --wait postgres keycloak ledger
+	@$(MAKE) --no-print-directory ledger-init
+
+# Formance v2 does not create ledgers on its own: without this, POST /v2/<ledger>/transactions returns 404.
+ledger-init: ## Create the ledger in Formance if it does not exist (idempotent)
+	@set -a; source .env; set +a; \
+	url="http://localhost:$$LEDGER_PORT/v2/$$LEDGER_NAME"; \
+	if [[ $$(curl -s -o /dev/null -w '%{http_code}' "$$url") == 200 ]]; then \
+		echo "ledger '$$LEDGER_NAME' already exists"; \
+	elif curl -fsS -o /dev/null -X POST -H 'Content-Type: application/json' -d '{}' "$$url"; then \
+		echo "ledger '$$LEDGER_NAME' created"; \
+	else \
+		echo "failed to create ledger '$$LEDGER_NAME' at $$url"; exit 1; \
+	fi
+
+down: ## Stop the containers (keeps the data)
+	$(COMPOSE) down
+
+reset: ## Stop everything and DELETE the data (Postgres volume)
+	$(COMPOSE) down -v --remove-orphans
+
+logs: ## Follow the logs (e.g. make logs s=keycloak)
+	$(COMPOSE) logs -f $(s)
+
+ps: ## Container status
+	$(COMPOSE) ps
+
+psql: ## Open psql on the API database
+	@set -a; source .env; set +a; \
+	$(COMPOSE) exec -e PGPASSWORD="$$APP_DB_PASSWORD" postgres psql -U "$$APP_DB_USER" -d "$$APP_DB_NAME"
+
+smoke: ## End-to-end check of Postgres, Keycloak and Ledger
+	@./infra/scripts/smoke.sh
