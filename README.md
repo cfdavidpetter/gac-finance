@@ -1,62 +1,75 @@
 # gac-finance
 
-Carteira digital: cadastro e login (Keycloak com telas próprias), depósito, transferência e reversão, com o ledger (Formance) atrás de uma porta para poder trocar por outro (ex.: Lerian Midaz).
+Carteira digital: cadastro, login, depósito, transferência e reversão.
 
-## Infra local
+Stack: NestJS (API), Next.js + shadcn/ui (web, com BFF), Keycloak, Formance Ledger e Postgres.
 
-Pré-requisitos: Docker com Compose v2 e `make`.
+## Rodando local
+
+Com Docker, sobe tudo (infra, API e web):
 
 ```bash
-make up      # cria o .env (se faltar), sobe tudo e espera ficar saudável
-make smoke   # verifica Postgres, Keycloak e Ledger de ponta a ponta
+make up
 ```
 
-| Serviço | Endereço | Credenciais (dev) |
-| --- | --- | --- |
-| Postgres 17 | `localhost:5432` | ver `.env` (um usuário por banco) |
-| Keycloak 26.8 | <http://localhost:8080> (console admin) | `admin` / `admin` |
-| Formance Ledger v2.4 | <http://localhost:3068> | sem auth em dev |
+- web: http://localhost:3000
+- API: http://localhost:3333
+- Keycloak: http://localhost:8080 (admin/admin)
+- Formance: http://localhost:3068
+- Redis: localhost:6379
 
-### O que sobe
+A API aplica as migrations ao subir.
 
-- **postgres**: um servidor com três bancos isolados, cada um com usuário próprio: `gac_finance` (API), `keycloak` e `ledger`. O usuário de um banco não conecta nos outros.
-- **keycloak**: realm `gac-finance` importado de [infra/keycloak/realm/gac-finance-realm.json](infra/keycloak/realm/gac-finance-realm.json):
-  - `gac-finance-api`: client confidencial só com *Direct Access Grants* (login pela tela própria). O access token sai com `aud=gac-finance-api`.
-  - `gac-finance-admin`: service account com `manage-users`, `view-users` e `query-users`, usada pela API para criar e remover usuários na Admin REST API.
-  - Login por e-mail, registro público desligado, access token de 5 min, refresh de 30 min, proteção contra força bruta.
-- **ledger**: Formance Ledger com o worker embutido (`WORKER=true`) e migrations automáticas. O Formance v2 não cria ledgers sozinho, então o `make up` chama `make ledger-init`, que cria o ledger `gac-finance` se ele não existir.
+Para desenvolver com hot reload (Node 22 e pnpm), suba só a infra e rode API e web fora do Docker:
 
-### Comandos
+```bash
+make infra
+pnpm install
 
-| Comando | O que faz |
-| --- | --- |
-| `make up` | sobe e espera os healthchecks; cria o ledger |
-| `make ledger-init` | cria o ledger `gac-finance` se faltar (já roda no `up`) |
-| `make down` | para os containers e mantém os dados |
-| `make reset` | para tudo e **apaga** o volume do Postgres |
-| `make logs s=keycloak` | acompanha os logs de um serviço (sem `s`, todos) |
-| `make ps` | estado dos containers |
-| `make psql` | `psql` no banco da API |
-| `make smoke` | teste de ponta a ponta da infra |
+cp apps/api/.env.example apps/api/.env
+pnpm --filter @gac/api db:migrate
+pnpm --filter @gac/api dev
 
-### Quando é preciso `make reset`
+cp apps/web/.env.example apps/web/.env.local
+pnpm --filter @gac/web dev
+```
 
-Dois arquivos só são aplicados com o banco vazio:
+Se os containers da API e do web estiverem rodando, pare antes com `docker compose stop api web` (mesmas portas).
 
-- [infra/postgres/init/01-create-databases.sh](infra/postgres/init/01-create-databases.sh): o Postgres só roda scripts de init num volume novo.
-- [infra/keycloak/realm/gac-finance-realm.json](infra/keycloak/realm/gac-finance-realm.json): o Keycloak não reimporta um realm que já existe.
+## Testes
 
-Mudou um deles? `make reset && make up`.
+```bash
+pnpm test        # unitários
+pnpm test:e2e    # e2e da API e do web (precisa do make up)
+pnpm pr          # lint + typecheck + unitários + e2e
+```
 
-### Observações
+Os e2e sobem um Postgres próprio via Testcontainers e usam o Keycloak do compose. O do web usa Playwright e roda a API e o web nas portas 3334 e 3100.
 
-- O issuer dos tokens é fixo em `http://localhost:8080/realms/gac-finance` (`KC_HOSTNAME`), mesmo quando o Keycloak é chamado de dentro da rede do compose (`http://keycloak:8080`). A API deve validar o `iss` com esse valor.
-- No Keycloak 26.8 a Admin REST API exige o audience `.../admin/realms/<realm>`. O client `gac-finance-admin` recebe isso pelo client scope `kc-admin-api`. Sem ele, a Admin API responde 401.
-- Para depurar o Keycloak: `KEYCLOAK_LOG_LEVEL='info,org.keycloak.services:debug' docker compose up -d keycloak`.
-- Os valores do `.env.example` são só para desenvolvimento.
+## Estrutura
 
-### O que o `make smoke` prova
+```
+apps/api            API (módulos com domain, app e infra)
+apps/web            Next.js; as rotas em src/app/api são o BFF
+packages/core       classes base de domínio, sem framework
+packages/contracts  tipos HTTP e códigos de erro usados pela API e pelo web
+infra/              postgres, keycloak (realm) e scripts
+```
 
-- Isolamento entre os bancos.
-- Keycloak: `client_credentials` do admin, criação e remoção de usuário pela Admin API, password grant com `aud` e `iss` corretos.
-- Formance: depósito, idempotência pela `Idempotency-Key`, recusa por saldo insuficiente (`INSUFFICIENT_FUND`), reversão com overdraft via Numscript deixando o saldo negativo, e depósito somando ao saldo negativo.
+## Banco
+
+Prisma só para migrations; as queries usam Kysely. Depois de mudar o `schema.prisma`:
+
+```bash
+pnpm --filter @gac/api db:migration:new nome_da_mudanca
+```
+
+e atualize `apps/api/src/shared/infra/database/types.ts`.
+
+## Infra
+
+`make up`, `make infra`, `make down`, `make logs s=api`, `make psql`, `make smoke`.
+
+O script de init do Postgres e o realm do Keycloak só são aplicados com o volume vazio. Se mudar algum deles, rode `make reset && make up` (apaga os dados).
+
+O issuer dos tokens é fixo em `http://localhost:8080/realms/gac-finance`, então a API valida o `iss` com esse valor mesmo rodando dentro do Docker.

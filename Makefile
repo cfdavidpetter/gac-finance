@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: help env up ledger-init down reset logs ps psql smoke
+.PHONY: help env up infra ledger-init down reset logs ps psql smoke
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -9,8 +9,12 @@ help: ## List the commands
 env: ## Create .env from .env.example (never overwrites)
 	@test -f .env && echo ".env already exists" || (cp .env.example .env && echo ".env created")
 
-up: env ## Start Postgres, Keycloak and Formance Ledger and wait until healthy
-	$(COMPOSE) up -d --wait postgres keycloak ledger
+up: env ## Build and start everything (infra, API and web) and wait until healthy
+	$(COMPOSE) up -d --build --wait
+	@$(MAKE) --no-print-directory ledger-init
+
+infra: env ## Start only Postgres, Keycloak, Ledger and Redis (to run API and web with pnpm dev)
+	$(COMPOSE) up -d --wait postgres keycloak ledger redis
 	@$(MAKE) --no-print-directory ledger-init
 
 # Formance v2 does not create ledgers on its own: without this, POST /v2/<ledger>/transactions returns 404.

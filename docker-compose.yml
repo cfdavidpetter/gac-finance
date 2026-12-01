@@ -91,5 +91,69 @@ services:
       <<: *healthcheck-defaults
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3068/_healthcheck"]
 
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "redis-cli", "ping"]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: gac-finance-api
+    restart: unless-stopped
+    environment:
+      PORT: "3333"
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://${APP_DB_USER}:${APP_DB_PASSWORD}@postgres:5432/${APP_DB_NAME}
+      # Calls go through the compose network; the token issuer stays the public URL (KC_HOSTNAME).
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8080}/realms/${KEYCLOAK_REALM}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+      KEYCLOAK_AUDIENCE: ${GAC_API_CLIENT_ID}
+      KEYCLOAK_CLIENT_ID: ${GAC_API_CLIENT_ID}
+      KEYCLOAK_CLIENT_SECRET: ${GAC_API_CLIENT_SECRET}
+      KEYCLOAK_ADMIN_CLIENT_ID: ${GAC_ADMIN_CLIENT_ID}
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${GAC_ADMIN_CLIENT_SECRET}
+      TRUST_PROXY: uniquelocal
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "${API_PORT:-3333}:3333"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/health/ready"]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: gac-finance-web
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:3333
+      SESSION_PASSWORD: ${SESSION_PASSWORD:-dev-session-password-change-me-0123456789}
+      # Served over plain http://localhost: browsers like Safari drop Secure cookies there.
+      COOKIE_SECURE: "false"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/signin"]
+
 volumes:
   postgres-data:

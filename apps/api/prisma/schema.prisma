@@ -1,0 +1,32 @@
+// Source of truth for the database schema. Runtime access is Kysely (src/shared/infra/database/types.ts).
+// After changing this file: pnpm db:migration:new <name>
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @db.Uuid
+  /// Keycloak `sub`
+  subject   String   @unique
+  email     String   @unique
+  firstName String   @map("first_name")
+  lastName  String   @map("last_name")
+  version   Int      @default(0)
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+
+  @@map("users")
+}
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  type        String
+  payload     Json
+  occurredOn  DateTime  @map("occurred_on") @db.Timestamptz(3)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+
+  @@map("outbox_events")
+}

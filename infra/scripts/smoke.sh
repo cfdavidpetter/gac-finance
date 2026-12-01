@@ -89,5 +89,15 @@ curl -fsS -X POST "$LEDGER/transactions" -H 'Content-Type: application/json' \
 balance=$(curl -fsS "$LEDGER/accounts/$wallet?expand=volumes" | json 'd["data"]["volumes"]["BRL/2"]["balance"]')
 [[ "$balance" == "1500" ]] && ok "deposit adds to negative: -500 + 2000 = 1500" || bad "balance = $balance (expected 1500)"
 
+echo "API and web"
+API="http://localhost:${API_PORT:-3333}"
+WEB="http://localhost:${WEB_PORT:-3000}"
+ready=$(curl -fsS "$API/health/ready" | json 'd["checks"]["database"]') && [[ "$ready" == "up" ]] \
+  && ok "API ready (database up)" || bad "API not ready at $API"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/signin")
+[[ "$code" == "200" ]] && ok "web serves /signin" || bad "web /signin (HTTP $code)"
+location=$(curl -s -o /dev/null -w '%{redirect_url}' "$WEB/home")
+[[ "$location" == *"/signin?next=%2Fhome" ]] && ok "web sends /home without session to /signin" || bad "web /home redirect: $location"
+
 echo
 if [[ $fail == 0 ]]; then echo "All good."; else echo "There were failures."; exit 1; fi
