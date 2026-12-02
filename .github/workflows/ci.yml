@@ -37,8 +37,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       # Keycloak and Formance from docker-compose; Postgres and Redis come from Testcontainers.
-      - name: Start Keycloak and Formance
-        run: make infra
+      - uses: ./.github/actions/infra
 
       - run: pnpm --filter @gac/api test:e2e
 
@@ -62,8 +61,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
 
-      - name: Start Keycloak and Formance
-        run: make infra
+      - uses: ./.github/actions/infra
 
       - uses: actions/cache@v4
         with:

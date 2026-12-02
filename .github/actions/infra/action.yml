@@ -1,0 +1,21 @@
+name: Infra
+description: Keycloak and Formance from docker-compose, ready for the e2e tests.
+
+runs:
+  using: composite
+  steps:
+    # Registries sometimes drop a request (e.g. EOF from ghcr.io): retry the pull before giving up.
+    - name: Pull images
+      shell: bash
+      run: |
+        make env
+        for attempt in 1 2 3; do
+          docker compose pull --quiet postgres keycloak ledger redis && exit 0
+          echo "pull failed (attempt $attempt), retrying in 15s"
+          sleep 15
+        done
+        exit 1
+
+    - name: Start Keycloak and Formance
+      shell: bash
+      run: make infra
