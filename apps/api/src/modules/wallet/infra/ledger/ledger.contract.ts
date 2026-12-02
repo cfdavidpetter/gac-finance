@@ -74,5 +74,66 @@ export function describeLedgerContract(name: string, makeLedger: () => Ledger): 
       expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(0n);
       expect((await ledger.balanceOf(to, 'BRL')).cents).toBe(1_000n);
     });
+
+    describe('revert', () => {
+      async function transferred(cents: number) {
+        const ledger = makeLedger();
+        const [from, to] = [wallet(), wallet()];
+        await ledger.post(deposit(from, cents));
+        const tx = await ledger.post({ reference: `op:${randomUUID()}`, postings: [{ from, to, amount: Money.of(cents) }], metadata: {} });
+        if (tx.kind !== 'posted') throw new Error(`transfer not posted: ${JSON.stringify(tx)}`);
+        return { ledger, from, to, id: tx.ledgerTransactionId };
+      }
+
+      it('gives the money back with a new transaction', async () => {
+        const { ledger, from, to, id } = await transferred(700);
+        const result = await ledger.revert({ ledgerTransactionId: id, force: false });
+        expect(result).toEqual({ kind: 'posted', ledgerTransactionId: expect.any(String) });
+        expect(result.kind === 'posted' && result.ledgerTransactionId).not.toBe(id);
+        expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(700n);
+        expect((await ledger.balanceOf(to, 'BRL')).cents).toBe(0n);
+      });
+
+      it('reverting again answers the same reversal and moves nothing', async () => {
+        const { ledger, from, to, id } = await transferred(700);
+        const first = await ledger.revert({ ledgerTransactionId: id, force: false });
+        const second = await ledger.revert({ ledgerTransactionId: id, force: true });
+        expect(second).toEqual(first);
+        expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(700n);
+        expect((await ledger.balanceOf(to, 'BRL')).cents).toBe(0n);
+      });
+
+      it('without force, refuses when the money was spent', async () => {
+        const { ledger, from, to, id } = await transferred(700);
+        await ledger.post({ reference: `op:${randomUUID()}`, postings: [{ from: to, to: wallet(), amount: Money.of(500) }], metadata: {} });
+        const result = await ledger.revert({ ledgerTransactionId: id, force: false });
+        expect(result).toMatchObject({ kind: 'rejected', code: INSUFFICIENT_FUNDS });
+        expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(0n);
+        expect((await ledger.balanceOf(to, 'BRL')).cents).toBe(200n);
+      });
+
+      it('with force, takes the wallet below zero', async () => {
+        const { ledger, from, to, id } = await transferred(700);
+        await ledger.post({ reference: `op:${randomUUID()}`, postings: [{ from: to, to: wallet(), amount: Money.of(500) }], metadata: {} });
+        const result = await ledger.revert({ ledgerTransactionId: id, force: true });
+        expect(result.kind).toBe('posted');
+        expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(700n);
+        expect((await ledger.balanceOf(to, 'BRL')).cents).toBe(-500n);
+      });
+
+      it('reverting a deposit sends the money back to external funding', async () => {
+        const ledger = makeLedger();
+        const account = wallet();
+        const tx = await ledger.post(deposit(account, 300));
+        const result = await ledger.revert({ ledgerTransactionId: tx.kind === 'posted' ? tx.ledgerTransactionId : '', force: false });
+        expect(result.kind).toBe('posted');
+        expect((await ledger.balanceOf(account, 'BRL')).cents).toBe(0n);
+      });
+
+      it('refuses a transaction that does not exist', async () => {
+        const result = await makeLedger().revert({ ledgerTransactionId: '987654321', force: true });
+        expect(result).toMatchObject({ kind: 'rejected', code: 'NOT_FOUND' });
+      });
+    });
   });
 }

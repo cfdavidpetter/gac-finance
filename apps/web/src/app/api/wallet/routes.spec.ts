@@ -5,6 +5,7 @@ import { sessionCookies, TEST_API_URL, tokens, useTestServerEnv } from '@/test/s
 import { GET as getActivity } from './activity/route';
 import { POST as deposit } from './deposits/route';
 import { GET as getWallet } from './route';
+import { POST as reverse } from './operations/[id]/reversal/route';
 import { POST as transfer } from './transfers/route';
 
 const WEB = 'http://web.test';
@@ -168,6 +169,37 @@ describe('POST /api/wallet/transfers', () => {
     const res = await transfer(post('not json', { cookie: await sessionCookies() }, '/api/wallet/transfers'));
     expect(res.status).toBe(400);
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe('POST /api/wallet/operations/:id/reversal', () => {
+  const params = (id: string) => ({ params: Promise.resolve({ id }) });
+  const url = '/api/wallet/operations/op1/reversal';
+
+  it('forwards the operation id and the Idempotency-Key with the session, and answers the API status', async () => {
+    const api = fakeFetch().reply({ status: 201, body: { ...operation, type: 'REVERSAL', reversesOperationId: 'op1' } });
+
+    const res = await reverse(post({}, { cookie: await sessionCookies(), 'idempotency-key': 'key-12345678' }, url), params('op1'));
+
+    expect(res.status).toBe(201);
+    expect(api.calls[0]).toMatchObject({
+      url: `${TEST_API_URL}/wallet/operations/op1/reversal`,
+      method: 'POST',
+      headers: { authorization: 'Bearer access-1', 'idempotency-key': 'key-12345678' },
+    });
+  });
+
+  it('an id cannot reach another API path', async () => {
+    const api = fakeFetch().reply({ status: 404, body: envelope(404, 'NOT_FOUND') });
+    await reverse(post({}, { cookie: await sessionCookies() }, url), params('../../admin/operations/x'));
+    expect(api.calls[0]!.url).toBe(`${TEST_API_URL}/wallet/operations/..%2F..%2Fadmin%2Foperations%2Fx/reversal`);
+  });
+
+  it('relays a refusal unchanged', async () => {
+    fakeFetch().reply({ status: 422, body: envelope(422, 'REVERSAL_NOT_COVERED') });
+    const res = await reverse(post({}, { cookie: await sessionCookies(), 'idempotency-key': 'key-12345678' }, url), params('op1'));
+    expect(res.status).toBe(422);
+    await expect(res.json()).resolves.toMatchObject({ errors: [{ code: 'REVERSAL_NOT_COVERED' }] });
   });
 });
 

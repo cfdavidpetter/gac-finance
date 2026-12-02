@@ -50,3 +50,24 @@ export class DuplicateIdempotencyKeyException extends DomainException {
     super(ErrorCodes.CONFLICT, 'Operation already exists for this idempotency key', 409);
   }
 }
+
+/** Only a POSTED deposit or transfer can be given back: nothing moved otherwise, and a reversal is final. */
+export class OperationNotReversibleException extends DomainException {
+  constructor(reason: string) {
+    super(ErrorCodes.OPERATION_NOT_REVERSIBLE, `Operation cannot be reversed: ${reason}`, 422);
+  }
+}
+
+/** A reversal already gave it back, or is still on its way. Also raised by the repository on the unique index. */
+export class OperationAlreadyReversedException extends DomainException {
+  constructor() {
+    super(ErrorCodes.OPERATION_ALREADY_REVERSED, 'Operation was already reversed', 409);
+  }
+}
+
+/** The money is no longer where it went. Says nothing about the other person's balance. */
+export class ReversalNotCoveredException extends DomainException {
+  constructor() {
+    super(ErrorCodes.REVERSAL_NOT_COVERED, 'The money was already used and cannot be given back', 422);
+  }
+}

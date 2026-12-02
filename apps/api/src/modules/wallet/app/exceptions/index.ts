@@ -26,3 +26,10 @@ export class LedgerRejectedException extends HttpException {
     super([{ code: ErrorCodes.LEDGER_REJECTED, message: `Operation refused by the ledger: ${reason}` }], 422);
   }
 }
+
+/** Unknown, or not one the caller may reverse: both look the same, so ids of other people's operations leak nothing. */
+export class OperationNotFoundException extends NotFoundException {
+  constructor() {
+    super([{ code: ErrorCodes.OPERATION_NOT_FOUND, message: 'Operation not found' }]);
+  }
+}

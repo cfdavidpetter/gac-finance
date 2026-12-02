@@ -1,17 +1,20 @@
 'use client';
 
 import type { ActivityItem } from '@gac/contracts';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, PlusIcon } from 'lucide-react';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, PlusIcon, Undo2Icon } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { formatCents } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { useActivity, useRedirectOnExpiredSession } from '../hooks';
+import { ReversalDialog } from './ReversalDialog';
 
 const when = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function ActivityList() {
   const activity = useActivity();
+  const [reversing, setReversing] = useState<ActivityItem | null>(null);
   useRedirectOnExpiredSession(activity.error);
 
   return (
@@ -40,19 +43,33 @@ export function ActivityList() {
         ) : (
           <ul className="flex flex-col divide-y">
             {activity.data.items.map((item) => (
-              <ActivityRow key={item.id} item={item} />
+              <ActivityRow key={item.id} item={item} onReverse={() => setReversing(item)} />
             ))}
           </ul>
         )}
+        <ReversalDialog item={reversing} onClose={() => setReversing(null)} />
       </CardContent>
     </Card>
   );
 }
 
-function ActivityRow({ item }: { item: ActivityItem }) {
+function titleOf(item: ActivityItem): string {
   const incoming = item.direction === 'IN';
-  const Icon = item.type === 'DEPOSIT' ? PlusIcon : incoming ? ArrowDownLeftIcon : ArrowUpRightIcon;
-  const title = item.type === 'DEPOSIT' ? 'Depósito' : `${incoming ? 'De' : 'Para'} ${item.counterparty?.name ?? 'outra pessoa'}`;
+  const name = item.counterparty?.name;
+  switch (item.type) {
+    case 'DEPOSIT':
+      return 'Depósito';
+    case 'TRANSFER':
+      return `${incoming ? 'De' : 'Para'} ${name ?? 'outra pessoa'}`;
+    case 'REVERSAL':
+      return name ? `Estorno ${incoming ? 'de' : 'para'} ${name}` : 'Estorno de depósito';
+  }
+}
+
+function ActivityRow({ item, onReverse }: { item: ActivityItem; onReverse: () => void }) {
+  const incoming = item.direction === 'IN';
+  const Icon = item.type === 'REVERSAL' ? Undo2Icon : item.type === 'DEPOSIT' ? PlusIcon : incoming ? ArrowDownLeftIcon : ArrowUpRightIcon;
+  const title = titleOf(item);
   const failed = item.status === 'FAILED';
 
   return (
@@ -70,9 +87,21 @@ function ActivityRow({ item }: { item: ActivityItem }) {
           {when.format(new Date(item.createdAt))}
           {item.status === 'PENDING' && ' · Processando'}
           {failed && ' · Recusada'}
+          {item.reversed && ' · Estornada'}
         </span>
       </span>
-      <span className={cn('shrink-0 font-medium tabular-nums', incoming && !failed && 'text-emerald-700', failed && 'text-muted-foreground line-through')}>
+      {item.reversible && (
+        <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" onClick={onReverse} aria-label={`Estornar: ${title}`}>
+          Estornar
+        </Button>
+      )}
+      <span
+        className={cn(
+          'shrink-0 font-medium tabular-nums',
+          incoming && !failed && !item.reversed && 'text-emerald-700',
+          (failed || item.reversed) && 'text-muted-foreground line-through',
+        )}
+      >
         {incoming ? '+' : '-'}
         {formatCents(item.amountCents)}
       </span>

@@ -4,13 +4,15 @@ import {
   type LedgerAccountProvisioner,
   type LedgerBalanceReader,
   type LedgerPostResult,
+  type LedgerPosting,
+  type LedgerRevertRequest,
   type LedgerTransactionRequest,
   type LedgerTransactionWriter,
 } from '../../../app/ports/Ledger.js';
 import type { LedgerAccountRef } from '../../../domain/vo/LedgerAccountRef.js';
 import { type Currency, Money } from '../../../domain/vo/Money.js';
 
-/** A scripted answer for the next post(). `apply-then-unknown` posts and then answers as if it timed out. */
+/** A scripted answer for the next post() or revert(). `apply-then-unknown` applies and then answers as if it timed out. */
 export type ScriptedPost = LedgerPostResult | 'apply-then-unknown';
 
 /** Ledger in memory with the same semantics as the real adapter (checked by ledger.contract.ts). For tests. */
@@ -21,6 +23,9 @@ export class InMemoryLedger implements LedgerAccountProvisioner, LedgerTransacti
   private readonly balances = new Map<string, bigint>();
   private readonly metadata = new Map<string, Record<string, string>>();
   private readonly references = new Map<string, string>();
+  private readonly transactions = new Map<string, LedgerPosting[]>();
+  /** Original transaction id -> the one that reverted it. */
+  private readonly reversals = new Map<string, string>();
   private readonly script: ScriptedPost[] = [];
   private nextId = 0;
 
@@ -37,18 +42,28 @@ export class InMemoryLedger implements LedgerAccountProvisioner, LedgerTransacti
     const existing = this.references.get(transaction.reference);
     if (existing) return { kind: 'posted', ledgerTransactionId: existing };
 
-    for (const p of transaction.postings) {
-      // Only the external funding account may go negative (no overdraft for users yet).
-      if (p.from.kind !== 'EXTERNAL_FUNDING' && this.balance(p.from, p.amount.currency) < p.amount.cents) {
-        return { kind: 'rejected', code: INSUFFICIENT_FUNDS, message: 'insufficient funds' };
-      }
-    }
-    for (const p of transaction.postings) {
-      this.balances.set(balanceKey(p.from, p.amount.currency), this.balance(p.from, p.amount.currency) - p.amount.cents);
-      this.balances.set(balanceKey(p.to, p.amount.currency), this.balance(p.to, p.amount.currency) + p.amount.cents);
-    }
-    const id = String(this.nextId++);
+    if (!this.covered(transaction.postings)) return { kind: 'rejected', code: INSUFFICIENT_FUNDS, message: 'insufficient funds' };
+    const id = this.apply(transaction.postings);
     this.references.set(transaction.reference, id);
+
+    if (scripted === 'apply-then-unknown') return { kind: 'unknown', reason: 'timeout after the ledger applied it' };
+    return { kind: 'posted', ledgerTransactionId: id };
+  }
+
+  async revert(request: LedgerRevertRequest): Promise<LedgerPostResult> {
+    const scripted = this.script.shift();
+    if (scripted && scripted !== 'apply-then-unknown') return scripted;
+    if (this.unavailable) return { kind: 'unknown', reason: 'ledger unavailable' };
+
+    const done = this.reversals.get(request.ledgerTransactionId);
+    if (done) return { kind: 'posted', ledgerTransactionId: done };
+    const original = this.transactions.get(request.ledgerTransactionId);
+    if (!original) return { kind: 'rejected', code: 'NOT_FOUND', message: 'transaction not found' };
+
+    const back = original.map((p) => ({ from: p.to, to: p.from, amount: p.amount }));
+    if (!request.force && !this.covered(back)) return { kind: 'rejected', code: INSUFFICIENT_FUNDS, message: 'insufficient funds' };
+    const id = this.apply(back);
+    this.reversals.set(request.ledgerTransactionId, id);
 
     if (scripted === 'apply-then-unknown') return { kind: 'unknown', reason: 'timeout after the ledger applied it' };
     return { kind: 'posted', ledgerTransactionId: id };
@@ -73,9 +88,24 @@ export class InMemoryLedger implements LedgerAccountProvisioner, LedgerTransacti
     return this.metadata.get(key(account));
   }
 
-  /** Transactions actually applied. */
+  /** Transactions actually applied, reversals included. */
   get transactionCount(): number {
-    return this.references.size;
+    return this.transactions.size;
+  }
+
+  /** Only the external funding account may go negative, unless a reversal is forced. */
+  private covered(postings: LedgerPosting[]): boolean {
+    return postings.every((p) => p.from.kind === 'EXTERNAL_FUNDING' || this.balance(p.from, p.amount.currency) >= p.amount.cents);
+  }
+
+  private apply(postings: LedgerPosting[]): string {
+    for (const p of postings) {
+      this.balances.set(balanceKey(p.from, p.amount.currency), this.balance(p.from, p.amount.currency) - p.amount.cents);
+      this.balances.set(balanceKey(p.to, p.amount.currency), this.balance(p.to, p.amount.currency) + p.amount.cents);
+    }
+    const id = String(this.nextId++);
+    this.transactions.set(id, postings);
+    return id;
   }
 
   private balance(account: LedgerAccountRef, currency: Currency): bigint {

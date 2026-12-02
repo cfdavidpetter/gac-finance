@@ -83,21 +83,31 @@ export function useUserSearch(text: string) {
  * same key a few times, which lets the API settle it.
  */
 export function useDeposit() {
-  return useOperation<DepositBody>('/api/wallet/deposits');
+  return useOperation<DepositBody>(() => '/api/wallet/deposits');
 }
 
 /** Same guarantees as useDeposit: the intent is the whole body (recipient, amount and message). */
 export function useTransfer() {
-  return useOperation<TransferBody>('/api/wallet/transfers');
+  return useOperation<TransferBody>(() => '/api/wallet/transfers');
 }
 
-function useOperation<TBody extends object>(url: string) {
+/** Gives back a deposit or transfer. Same guarantees as useDeposit: the intent is the operation reversed. */
+export function useReversal() {
+  return useOperation<{ operationId: string }>(
+    ({ operationId }) => `/api/wallet/operations/${encodeURIComponent(operationId)}/reversal`,
+    () => ({}),
+  );
+}
+
+function useOperation<TBody extends object>(urlFor: (body: TBody) => string, payload: (body: TBody) => object = (body) => body) {
   const queryClient = useQueryClient();
   const intent = useRef<{ key: string; body: string } | null>(null);
 
   return useMutation<OperationResponse, ApiError, TBody>({
-    mutationFn: async (body) => {
-      const fingerprint = JSON.stringify(body);
+    mutationFn: async (input) => {
+      const url = urlFor(input);
+      const body = payload(input);
+      const fingerprint = JSON.stringify(input);
       if (intent.current?.body !== fingerprint) intent.current = { key: newIdempotencyKey(), body: fingerprint };
       const headers = { 'Idempotency-Key': intent.current.key };
 

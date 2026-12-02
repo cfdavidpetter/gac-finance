@@ -44,6 +44,7 @@ describe('DepositUseCase', () => {
       status: 'POSTED',
       amountCents: '10050',
       currency: 'BRL',
+      reversesOperationId: null,
       createdAt: NOW.toISOString(),
     });
     expect(await balance()).toBe(10_050n);

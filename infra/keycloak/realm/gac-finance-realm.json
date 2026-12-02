@@ -20,6 +20,14 @@
   "ssoSessionMaxLifespan": 36000,
   "revokeRefreshToken": true,
   "refreshTokenMaxReuse": 0,
+  "roles": {
+    "realm": [
+      {
+        "name": "wallet-operator",
+        "description": "Reverses any operation, even when it leaves a wallet negative"
+      }
+    ]
+  },
   "clients": [
     {
       "clientId": "gac-finance-api",
@@ -66,6 +74,12 @@
       "serviceAccountsEnabled": true,
       "fullScopeAllowed": false,
       "defaultClientScopes": ["kc-admin-api", "roles", "basic"]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "gac-finance-api",
+      "roles": ["wallet-operator"]
     }
   ],
   "clientScopeMappings": {

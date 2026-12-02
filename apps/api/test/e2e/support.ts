@@ -7,6 +7,7 @@ import type { ObservabilityOptions } from '../../src/shared/infra/observability/
 import { KYSELY } from '../../src/shared/infra/database/tokens.js';
 import type { DB } from '../../src/shared/infra/database/types.js';
 import { e2eEnv } from './env.js';
+import { bootstrapAdminToken } from './keycloak-admin.js';
 
 export type TestApp = {
   app: NestFastifyApplication;
@@ -113,6 +114,18 @@ async function adminToken(): Promise<string> {
   return ((await res.json()) as { access_token: string }).access_token;
 }
 
+/** Gives a realm role to a user. The role shows up in the tokens issued after this. */
+export async function grantRealmRole(email: string, roleName: string): Promise<void> {
+  const token = await bootstrapAdminToken();
+  const realm = `${e2eEnv.KEYCLOAK_URL}/admin/realms/${e2eEnv.KEYCLOAK_REALM}`;
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const role = await (await fetch(`${realm}/roles/${roleName}`, { headers })).json();
+  const [user] = (await (await fetch(`${realm}/users?email=${encodeURIComponent(email)}&exact=true`, { headers })).json()) as { id: string }[];
+  if (!user) throw new Error(`no Keycloak user ${email}`);
+  const res = await fetch(`${realm}/users/${user.id}/role-mappings/realm`, { method: 'POST', headers, body: JSON.stringify([role]) });
+  if (res.status !== 204) throw new Error(`could not grant ${roleName} to ${email}: HTTP ${res.status}`);
+}
+
 export const E2E_PASSWORD = 'Secret123';
 
 export function expectError(res: { status: number; body: any }, status: number, code: string) {
@@ -167,5 +180,12 @@ export function walletActions(app: () => TestApp, keycloak: KeycloakCleaner) {
     return res.body.balanceCents;
   }
 
-  return { newUser, activeWallet, readyUser, deposit, balanceOf };
+  /** Signs in again, e.g. to get a token with a role granted after sign up. */
+  async function signIn(email: string): Promise<string> {
+    const res = await app().request({ method: 'POST', url: '/auth/signin', body: { email, password: E2E_PASSWORD } });
+    expect(res.status).toBe(200);
+    return res.body.accessToken as string;
+  }
+
+  return { newUser, activeWallet, readyUser, deposit, balanceOf, signIn };
 }

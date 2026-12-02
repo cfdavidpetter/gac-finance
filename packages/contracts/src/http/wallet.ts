@@ -24,18 +24,35 @@ export type TransferBody = {
   description?: string;
 };
 
-export type OperationType = 'DEPOSIT' | 'TRANSFER';
+/** REVERSAL gives back the money of a DEPOSIT or TRANSFER, with a new ledger transaction. */
+export type OperationType = 'DEPOSIT' | 'TRANSFER' | 'REVERSAL';
 
 export type OperationStatus = 'PENDING' | 'POSTED' | 'FAILED';
 
-/** Response of POST /wallet/deposits and /wallet/transfers: 201 when POSTED, 202 when still PENDING. */
+/** Response of POST /wallet/deposits, /wallet/transfers and the reversals: 201 when POSTED, 202 when still PENDING. */
 export type OperationResponse = {
   id: string;
   type: OperationType;
   status: OperationStatus;
   amountCents: Cents;
   currency: 'BRL';
+  /** For a REVERSAL, the operation it gives back. */
+  reversesOperationId: string | null;
   createdAt: string;
+};
+
+/**
+ * POST /wallet/operations/:id/reversal (header Idempotency-Key required). Only who made the operation, and only
+ * while the money is still where it went: it never takes a wallet below zero.
+ */
+export type ReversalBody = Record<string, never>;
+
+/**
+ * POST /admin/operations/:id/reversal (header Idempotency-Key required, role wallet-operator). For inconsistencies:
+ * gives the money back even when it was spent, leaving that wallet negative until a deposit covers it.
+ */
+export type OperatorReversalBody = {
+  reason: string;
 };
 
 /** One line of GET /wallet/activity, seen from the caller's wallet. */
@@ -47,9 +64,14 @@ export type ActivityItem = {
   status: OperationStatus;
   amountCents: Cents;
   currency: 'BRL';
-  /** The other person of a transfer. Null for deposits. */
+  /** The other person of a transfer, or of the transfer a reversal gives back. Null for deposits. */
   counterparty: { name: string } | null;
+  /** The transfer's message, or a reversal's reason. */
   description: string | null;
+  /** A POSTED deposit or transfer that a POSTED reversal gave back. */
+  reversed: boolean;
+  /** The caller may ask for its reversal now (made by them, POSTED, not reversed or being reversed). */
+  reversible: boolean;
   createdAt: string;
 };
 
@@ -68,6 +90,11 @@ export const TransferLimits = {
   minCents: 1,
   maxCents: 5_000_000,
   descriptionMaxLength: 140,
+} as const;
+
+export const ReversalLimits = {
+  reasonMinLength: 3,
+  reasonMaxLength: 140,
 } as const;
 
 export const ActivityLimits = {

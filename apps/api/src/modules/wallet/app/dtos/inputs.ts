@@ -63,3 +63,24 @@ export class ListActivityRequest extends RequestDto<ListActivityProps> {
     super(input, ListActivitySchema);
   }
 }
+
+export const ReverseOperationSchema = z.object({
+  userId: UserIdSchema,
+  idempotencyKey: IdempotencyKeySchema,
+  operationId: z.uuid(),
+});
+export type ReverseOperationProps = z.infer<typeof ReverseOperationSchema>;
+export class ReverseOperationRequest extends RequestDto<ReverseOperationProps> {
+  constructor(input: unknown) {
+    super(input, ReverseOperationSchema);
+  }
+}
+
+/** `userId` is the operator. The reason's length is a domain rule (ReversalPolicy). */
+export const OperatorReverseOperationSchema = ReverseOperationSchema.extend({ reason: z.string().trim() });
+export type OperatorReverseOperationProps = z.infer<typeof OperatorReverseOperationSchema>;
+export class OperatorReverseOperationRequest extends RequestDto<OperatorReverseOperationProps> {
+  constructor(input: unknown) {
+    super(input, OperatorReverseOperationSchema);
+  }
+}

@@ -2,7 +2,11 @@ import { ConcurrencyException, type Entity, type UnitOfWork, type UnitOfWorkScop
 import type { Insertable } from 'kysely';
 import { Operation } from '../../src/modules/wallet/domain/aggregates/Operation.js';
 import { Wallet } from '../../src/modules/wallet/domain/aggregates/Wallet.js';
-import { DuplicateIdempotencyKeyException, WalletAlreadyExistsException } from '../../src/modules/wallet/domain/exceptions/index.js';
+import {
+  DuplicateIdempotencyKeyException,
+  OperationAlreadyReversedException,
+  WalletAlreadyExistsException,
+} from '../../src/modules/wallet/domain/exceptions/index.js';
 import type { OperationRepository } from '../../src/modules/wallet/domain/repositories/OperationRepository.js';
 import type { WalletRepository } from '../../src/modules/wallet/domain/repositories/WalletRepository.js';
 import { OperationPersistenceMapper } from '../../src/modules/wallet/infra/database/OperationPersistenceMapper.js';
@@ -27,6 +31,23 @@ export class InMemoryWalletDb implements WalletRepository, OperationRepository, 
   async findByUserId(userId: string): Promise<Wallet | null> {
     const row = [...this.wallets.values()].find((w) => w.user_id === userId);
     return row ? WalletPersistenceMapper.toDomain(row as never) : null;
+  }
+
+  async findManyByIds(ids: string[]): Promise<Wallet[]> {
+    return ids.flatMap((id) => {
+      const row = this.wallets.get(id);
+      return row ? [WalletPersistenceMapper.toDomain(row as never)] : [];
+    });
+  }
+
+  async findById(id: string): Promise<Operation | null> {
+    const row = this.operations.get(id);
+    return row ? OperationPersistenceMapper.toDomain(row as never) : null;
+  }
+
+  async findActiveReversalOf(operationId: string): Promise<Operation | null> {
+    const row = [...this.operations.values()].find((o) => o.reverses_operation_id === operationId && isActive(o.status));
+    return row ? OperationPersistenceMapper.toDomain(row as never) : null;
   }
 
   async findByIdempotencyKey(initiatedBy: string, idempotencyKey: string): Promise<Operation | null> {
@@ -66,6 +87,9 @@ export class InMemoryWalletDb implements WalletRepository, OperationRepository, 
       const row = OperationPersistenceMapper.toRow(entity) as OperationRow;
       const clash = [...this.operations.values()].some((o) => o.initiated_by === row.initiated_by && o.idempotency_key === row.idempotency_key);
       if (clash) throw new DuplicateIdempotencyKeyException();
+      const reversed = row.reverses_operation_id
+        && [...this.operations.values()].some((o) => o.reverses_operation_id === row.reverses_operation_id && isActive(o.status));
+      if (reversed) throw new OperationAlreadyReversedException();
       this.operations.set(row.id, row);
     } else {
       throw new Error(`unexpected entity ${entity.constructor.name}`);
@@ -80,4 +104,9 @@ export class InMemoryWalletDb implements WalletRepository, OperationRepository, 
     table.set(entity.id.value, { ...row, version: entity.version + 1 });
     entity.bumpVersion();
   }
+}
+
+/** Same rule as the partial unique index on operations.reverses_operation_id. */
+function isActive(status: string): boolean {
+  return status === 'PENDING' || status === 'POSTED';
 }

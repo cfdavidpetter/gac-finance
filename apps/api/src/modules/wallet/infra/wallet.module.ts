@@ -21,12 +21,15 @@ import {
 import { DepositUseCase } from '../app/usecases/DepositUseCase.js';
 import { GetWalletUseCase } from '../app/usecases/GetWalletUseCase.js';
 import { ListActivityUseCase } from '../app/usecases/ListActivityUseCase.js';
+import { OperatorReverseOperationUseCase } from '../app/usecases/OperatorReverseOperationUseCase.js';
 import { ProvisionWalletUseCase } from '../app/usecases/ProvisionWalletUseCase.js';
+import { ReverseOperationUseCase } from '../app/usecases/ReverseOperationUseCase.js';
 import { TransferUseCase } from '../app/usecases/TransferUseCase.js';
 import { Operation } from '../domain/aggregates/Operation.js';
 import { Wallet } from '../domain/aggregates/Wallet.js';
 import type { OperationRepository } from '../domain/repositories/OperationRepository.js';
 import type { WalletRepository } from '../domain/repositories/WalletRepository.js';
+import { AdminOperationsController } from './controllers/AdminOperationsController.js';
 import { WalletController } from './controllers/WalletController.js';
 import { KyselyActivityReader } from './database/KyselyActivityReader.js';
 import { KyselyOperationRepository } from './database/KyselyOperationRepository.js';
@@ -35,7 +38,7 @@ import { KyselyWalletRepository } from './database/KyselyWalletRepository.js';
 import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.js';
 
 @Module({
-  controllers: [WalletController],
+  controllers: [WalletController, AdminOperationsController],
   providers: [
     KyselyWalletRepository,
     KyselyOperationRepository,
@@ -69,6 +72,15 @@ import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.j
         settlement: OperationSettlement,
         clock: Clock,
       ) => new TransferUseCase(wallets, operations, balances, settlement, clock), [WALLET_REPOSITORY, OPERATION_REPOSITORY, LEDGER_BALANCE_READER, OperationSettlement, CLOCK]),
+    instrumentedUseCase(ReverseOperationUseCase, (
+        wallets: WalletRepository,
+        operations: OperationRepository,
+        balances: LedgerBalanceReader,
+        settlement: OperationSettlement,
+        clock: Clock,
+      ) => new ReverseOperationUseCase(wallets, operations, balances, settlement, clock), [WALLET_REPOSITORY, OPERATION_REPOSITORY, LEDGER_BALANCE_READER, OperationSettlement, CLOCK]),
+    instrumentedUseCase(OperatorReverseOperationUseCase, (operations: OperationRepository, settlement: OperationSettlement, clock: Clock) =>
+        new OperatorReverseOperationUseCase(operations, settlement, clock), [OPERATION_REPOSITORY, OperationSettlement, CLOCK]),
     instrumentedUseCase(ListActivityUseCase, (wallets: WalletRepository, activity: ActivityReader) => new ListActivityUseCase(wallets, activity), [WALLET_REPOSITORY, ACTIVITY_READER]),
     {
       provide: UserRegisteredHandler,

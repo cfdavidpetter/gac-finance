@@ -56,7 +56,7 @@ model Wallet {
 /// Intent of a money movement and its link to the ledger transaction.
 model Operation {
   id                  String   @id @db.Uuid
-  /// DEPOSIT | TRANSFER
+  /// DEPOSIT | TRANSFER | REVERSAL
   type                String
   /// PENDING | POSTED | FAILED
   status              String
@@ -64,7 +64,12 @@ model Operation {
   currency            String
   /// Null for deposits: the money comes from outside
   sourceWalletId      String?  @map("source_wallet_id") @db.Uuid
-  destinationWalletId String   @map("destination_wallet_id") @db.Uuid
+  /// Null for the reversal of a deposit: the money goes back outside
+  destinationWalletId String?  @map("destination_wallet_id") @db.Uuid
+  /// For a REVERSAL, the operation it gives back. At most one POSTED or PENDING per operation (partial unique index in the migration)
+  reversesOperationId String?  @map("reverses_operation_id") @db.Uuid
+  /// The ledger may take the source below zero (a reversal by an operator)
+  forced              Boolean  @default(false)
   initiatedBy         String   @map("initiated_by") @db.Uuid
   idempotencyKey      String   @map("idempotency_key")
   requestHash         String   @map("request_hash")
@@ -76,11 +81,14 @@ model Operation {
   createdAt           DateTime @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime @map("updated_at") @db.Timestamptz(3)
 
-  source      Wallet? @relation("OperationSource", fields: [sourceWalletId], references: [id], onDelete: Restrict)
-  destination Wallet  @relation("OperationDestination", fields: [destinationWalletId], references: [id])
+  source      Wallet?     @relation("OperationSource", fields: [sourceWalletId], references: [id], onDelete: Restrict)
+  destination Wallet?     @relation("OperationDestination", fields: [destinationWalletId], references: [id], onDelete: Restrict)
+  reverses    Operation?  @relation("OperationReversal", fields: [reversesOperationId], references: [id], onDelete: Restrict)
+  reversals   Operation[] @relation("OperationReversal")
 
   @@unique([initiatedBy, idempotencyKey])
   @@index([initiatedBy, createdAt])
+  @@index([sourceWalletId, createdAt])
   @@index([destinationWalletId, createdAt])
   @@map("operations")
 }

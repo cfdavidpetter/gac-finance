@@ -60,6 +60,7 @@ describe('POST /wallet/deposits', () => {
       status: 'POSTED',
       amountCents: '10050',
       currency: 'BRL',
+      reversesOperationId: null,
       createdAt: expect.any(String),
     });
     expect(BigInt(await balanceOf(token)) - before).toBe(10_050n);

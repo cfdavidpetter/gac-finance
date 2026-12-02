@@ -1,16 +1,16 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { UnauthorizedException } from '@gac/core';
+import { ForbiddenException, UnauthorizedException } from '@gac/core';
 import { ErrorCodes } from '@gac/contracts';
 import { trace } from '@opentelemetry/api';
 import { requestContext } from '../observability/RequestContext.js';
 import { AccessTokenVerifier, InvalidAccessTokenError } from './AccessTokenVerifier.js';
 import { AUTH_USER_RESOLVER, type AuthUser, type AuthUserResolver } from './AuthUser.js';
-import { IS_PUBLIC } from './decorators.js';
+import { IS_PUBLIC, REQUIRED_ROLE, type Role } from './decorators.js';
 
 type RequestWithUser = { headers: Record<string, string | string[] | undefined>; user?: AuthUser };
 
-/** Global guard: every route requires a valid Bearer token unless marked with @Public(). */
+/** Global guard: every route requires a valid Bearer token unless marked with @Public(), and the role of @RequireRole(). */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -47,6 +47,11 @@ export class JwtAuthGuard implements CanActivate {
     request.user = { id: userId, subject: claims.sub, email: claims.email, roles: claims.roles };
     requestContext.setUser(userId);
     trace.getActiveSpan()?.setAttribute('enduser.id', userId);
+
+    const role = this.reflector.getAllAndOverride<Role | undefined>(REQUIRED_ROLE, [ctx.getHandler(), ctx.getClass()]);
+    if (role && !claims.roles.includes(role)) {
+      throw new ForbiddenException([{ code: ErrorCodes.FORBIDDEN, message: `Requires the ${role} role` }]);
+    }
     return true;
   }
 }

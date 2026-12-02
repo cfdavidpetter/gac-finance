@@ -8,6 +8,9 @@ const defaults = {
   KEYCLOAK_CLIENT_SECRET: 'dev-api-secret-change-me',
   KEYCLOAK_ADMIN_CLIENT_ID: 'gac-finance-admin',
   KEYCLOAK_ADMIN_CLIENT_SECRET: 'dev-admin-secret-change-me',
+  /** Keycloak's bootstrap admin, only to grant roles to test users: the app's admin client cannot. */
+  KEYCLOAK_ADMIN_USER: 'admin',
+  KEYCLOAK_ADMIN_PASSWORD: 'admin',
   LEDGER_URL: 'http://localhost:3068',
 };
 

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer } from '@testcontainers/redis';
 import { e2eEnv } from './env.js';
+import { bootstrapAdminToken } from './keycloak-admin.js';
 
 /**
  * E2E runs the real app against:
@@ -12,6 +13,7 @@ import { e2eEnv } from './env.js';
  */
 export default async function setup(): Promise<() => Promise<void>> {
   await assertKeycloakIsUp();
+  await assertRealmRoles();
   const ledgerName = await createLedger();
 
   const [postgres, redis] = await Promise.all([
@@ -54,6 +56,13 @@ async function assertKeycloakIsUp(): Promise<void> {
       cause: error,
     });
   }
+}
+
+/** The realm file is imported once: a Keycloak from before the role was added needs `make keycloak-init`. */
+async function assertRealmRoles(): Promise<void> {
+  const url = `${e2eEnv.KEYCLOAK_URL}/admin/realms/${e2eEnv.KEYCLOAK_REALM}/roles/wallet-operator`;
+  const res = await fetch(url, { headers: { authorization: `Bearer ${await bootstrapAdminToken()}` } });
+  if (!res.ok) throw new Error(`Realm role wallet-operator is missing (HTTP ${res.status}). Run \`make keycloak-init\` at the repo root.`);
 }
 
 /** A new ledger per run: balances never leak between runs, and the dev ledger is never touched. */

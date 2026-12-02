@@ -1,13 +1,15 @@
-import { Body, Controller, Get, Headers, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Res } from '@nestjs/common';
 import type { ActivityResponse, OperationResponse, WalletResponse } from '@gac/contracts';
 import type { FastifyReply } from 'fastify';
 import type { AuthUser } from '../../../../shared/infra/auth/AuthUser.js';
 import { CurrentUser } from '../../../../shared/infra/auth/decorators.js';
-import { DepositRequest, GetWalletRequest, ListActivityRequest, TransferRequest } from '../../app/dtos/inputs.js';
+import { DepositRequest, GetWalletRequest, ListActivityRequest, ReverseOperationRequest, TransferRequest } from '../../app/dtos/inputs.js';
 import { DepositUseCase } from '../../app/usecases/DepositUseCase.js';
 import { GetWalletUseCase } from '../../app/usecases/GetWalletUseCase.js';
 import { ListActivityUseCase } from '../../app/usecases/ListActivityUseCase.js';
+import { ReverseOperationUseCase } from '../../app/usecases/ReverseOperationUseCase.js';
 import { TransferUseCase } from '../../app/usecases/TransferUseCase.js';
+import { respond } from './respond.js';
 
 /** The caller's own wallet: always resolved from the token, never from the URL. */
 @Controller('wallet')
@@ -17,6 +19,7 @@ export class WalletController {
     private readonly deposit: DepositUseCase,
     private readonly transfer: TransferUseCase,
     private readonly listActivity: ListActivityUseCase,
+    private readonly reverse: ReverseOperationUseCase,
   ) {}
 
   @Get()
@@ -56,9 +59,16 @@ export class WalletController {
     );
     return respond(reply, operation);
   }
-}
 
-function respond(reply: FastifyReply, operation: OperationResponse): OperationResponse {
-  void reply.status(operation.status === 'PENDING' ? 202 : 201);
-  return operation;
+  /** Gives back a deposit or transfer the caller made. Same status codes as deposits. */
+  @Post('operations/:id/reversal')
+  async createReversal(
+    @CurrentUser() user: AuthUser,
+    @Param('id') operationId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<OperationResponse> {
+    const operation = await this.reverse.execute(new ReverseOperationRequest({ userId: user.id, idempotencyKey, operationId }));
+    return respond(reply, operation);
+  }
 }

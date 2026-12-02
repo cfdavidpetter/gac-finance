@@ -28,6 +28,8 @@ function entry(over: Partial<ActivityEntry>): ActivityEntry {
     amountCents: '2500',
     sourceWalletId: null,
     destinationWalletId: OTHER_WALLET,
+    initiatedBy: userId,
+    reversalStatus: null,
     sourceOwnerName: 'Ana Souza',
     destinationOwnerName: 'Bruno Lima',
     description: null,
@@ -67,9 +69,61 @@ describe('ListActivityUseCase', () => {
         currency: 'BRL',
         counterparty: null,
         description: null,
+        reversed: false,
+        reversible: true,
         createdAt: NOW.toISOString(),
       },
     ]);
+  });
+
+  describe('reversals', () => {
+    it('the reversal of a transfer I sent is IN, with the recipient as counterparty and the reason', async () => {
+      const { list } = await setup((me) => [
+        entry({ type: 'REVERSAL', sourceWalletId: OTHER_WALLET, destinationWalletId: me, description: 'Fraud reported' }),
+      ]);
+      expect((await list()).items[0]).toMatchObject({
+        type: 'REVERSAL',
+        direction: 'IN',
+        counterparty: { name: 'Ana Souza' },
+        description: 'Fraud reported',
+        reversible: false,
+      });
+    });
+
+    it('the reversal of a transfer I received is OUT, with the sender as counterparty', async () => {
+      const { list } = await setup((me) => [
+        entry({ type: 'REVERSAL', sourceWalletId: me, destinationWalletId: OTHER_WALLET, initiatedBy: OTHER_WALLET }),
+      ]);
+      expect((await list()).items[0]).toMatchObject({ direction: 'OUT', counterparty: { name: 'Bruno Lima' } });
+    });
+
+    it('the reversal of a deposit is OUT, with no counterparty', async () => {
+      const { list } = await setup((me) => [
+        entry({ type: 'REVERSAL', sourceWalletId: me, destinationWalletId: null, destinationOwnerName: null }),
+      ]);
+      expect((await list()).items[0]).toMatchObject({ direction: 'OUT', counterparty: null });
+    });
+
+    it('an operation given back is reversed and no longer reversible; one being given back is neither', async () => {
+      const { list } = await setup((me) => [
+        entry({ id: '1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a1a', sourceWalletId: me, reversalStatus: 'POSTED' }),
+        entry({ id: '2b2b2b2b-2b2b-4b2b-8b2b-2b2b2b2b2b2b', sourceWalletId: me, reversalStatus: 'PENDING' }),
+      ]);
+      const [given, giving] = (await list()).items;
+      expect(given).toMatchObject({ reversed: true, reversible: false });
+      expect(giving).toMatchObject({ reversed: false, reversible: false });
+    });
+
+    it('only what I made and is POSTED is reversible: not a transfer I received, nor a PENDING or FAILED one', async () => {
+      const someoneElse = '3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c';
+      const { list } = await setup((me) => [
+        entry({ sourceWalletId: me }),
+        entry({ sourceWalletId: OTHER_WALLET, destinationWalletId: me, initiatedBy: someoneElse }),
+        entry({ sourceWalletId: me, status: 'PENDING' }),
+        entry({ sourceWalletId: me, status: 'FAILED' }),
+      ]);
+      expect((await list()).items.map((i) => i.reversible)).toEqual([true, false, false, false]);
+    });
   });
 
   it('answers WALLET_NOT_FOUND while the wallet does not exist', async () => {

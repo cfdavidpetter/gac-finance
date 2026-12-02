@@ -102,6 +102,52 @@ describe('FormanceLedgerAdapter', () => {
     });
   });
 
+  describe('revert', () => {
+    const revert = (http: HttpClient, force = false) => new FormanceLedgerAdapter(http, config).revert({ ledgerTransactionId: '42', force });
+
+    it("uses Formance's revert, passing force, and answers the new transaction", async () => {
+      const { http, requests } = fakeHttp({ status: 201, body: { data: { id: 43 } } });
+
+      expect(await revert(http, true)).toEqual({ kind: 'posted', ledgerTransactionId: '43' });
+      expect(requests[0]).toEqual({
+        method: 'POST',
+        url: 'http://ledger:3068/v2/gac-finance/transactions/42/revert?force=true',
+        json: undefined,
+      });
+    });
+
+    it('reverted before (a retry): finds the reversing transaction by its metadata, posted', async () => {
+      const { http, requests } = fakeHttp(
+        { status: 400, body: { errorCode: 'ALREADY_REVERT', errorMessage: 'already reverted, id: 42' } },
+        { status: 200, body: { cursor: { data: [{ id: 43 }] } } },
+      );
+
+      expect(await revert(http)).toEqual({ kind: 'posted', ledgerTransactionId: '43' });
+      const query = JSON.parse(decodeURIComponent(new URL(requests[1]!.url).searchParams.get('query')!));
+      expect(query).toEqual({ $match: { 'metadata[com.formance.spec/state/reverts]': '42' } });
+    });
+
+    it('reverted before but the reversal cannot be read back is unknown', async () => {
+      const { http } = fakeHttp({ status: 400, body: { errorCode: 'ALREADY_REVERT' } }, { status: 200, body: { cursor: { data: [] } } });
+      expect((await revert(http)).kind).toBe('unknown');
+    });
+
+    it("INSUFFICIENT_FUND becomes the port's INSUFFICIENT_FUNDS", async () => {
+      const { http } = fakeHttp({ status: 400, body: { errorCode: 'INSUFFICIENT_FUND', errorMessage: 'insufficient fund' } });
+      expect(await revert(http)).toEqual({ kind: 'rejected', code: 'INSUFFICIENT_FUNDS', message: 'insufficient fund' });
+    });
+
+    it('an unknown transaction is a refusal; an unknown ledger, a 5xx or no answer are unknown', async () => {
+      expect(await revert(fakeHttp({ status: 404, body: { errorCode: 'NOT_FOUND' } }).http)).toMatchObject({
+        kind: 'rejected',
+        code: 'NOT_FOUND',
+      });
+      expect((await revert(fakeHttp({ status: 404, body: { errorCode: 'LEDGER_NOT_FOUND' } }).http)).kind).toBe('unknown');
+      expect((await revert(fakeHttp({ status: 503 }).http)).kind).toBe('unknown');
+      expect((await revert(fakeHttp(new HttpTransportError('http://ledger', new Error('timeout'))).http)).kind).toBe('unknown');
+    });
+  });
+
   describe('balanceOf', () => {
     it('reads the BRL/2 volume of the account', async () => {
       const { http, requests } = fakeHttp({ status: 200, body: { data: { address, volumes: { 'BRL/2': { input: 500, output: 0, balance: 500 } } } } });

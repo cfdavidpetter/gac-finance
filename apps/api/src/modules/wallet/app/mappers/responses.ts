@@ -20,12 +20,14 @@ export function toOperationResponse(operation: Operation): OperationResponse {
     status: operation.status,
     amountCents: operation.amount.toString(),
     currency: operation.amount.currency,
+    reversesOperationId: operation.reversesOperationId,
     createdAt: operation.createdAt.toISOString(),
   };
 }
 
-/** Seen from `walletId`: what left it is OUT, what came in is IN; the counterparty is the other side. */
-export function toActivityItem(entry: ActivityEntry, walletId: string): ActivityItem {
+/** Seen from the owner's wallet: what left it is OUT, what came in is IN; the counterparty is the other side. */
+export function toActivityItem(entry: ActivityEntry, owner: { walletId: string; userId: string }): ActivityItem {
+  const { walletId, userId } = owner;
   const direction = entry.sourceWalletId === walletId ? 'OUT' : 'IN';
   const counterpartyName = direction === 'OUT' ? entry.destinationOwnerName : entry.sourceOwnerName;
   return {
@@ -35,8 +37,10 @@ export function toActivityItem(entry: ActivityEntry, walletId: string): Activity
     status: entry.status,
     amountCents: entry.amountCents,
     currency: 'BRL',
-    counterparty: entry.type === 'TRANSFER' && counterpartyName ? { name: counterpartyName } : null,
+    counterparty: entry.type !== 'DEPOSIT' && counterpartyName ? { name: counterpartyName } : null,
     description: entry.description,
+    reversed: entry.reversalStatus === 'POSTED',
+    reversible: entry.type !== 'REVERSAL' && entry.status === 'POSTED' && entry.initiatedBy === userId && entry.reversalStatus === null,
     createdAt: entry.createdAt.toISOString(),
   };
 }

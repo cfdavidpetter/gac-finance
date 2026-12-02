@@ -46,7 +46,9 @@ export interface OperationsTable {
   amount_cents: BigIntColumn;
   currency: string;
   source_wallet_id: string | null;
-  destination_wallet_id: string;
+  destination_wallet_id: string | null;
+  reverses_operation_id: string | null;
+  forced: Generated<boolean>;
   initiated_by: string;
   idempotency_key: string;
   request_hash: string;

@@ -67,6 +67,7 @@ describe('TransferUseCase', () => {
       status: 'POSTED',
       amountCents: '2500',
       currency: 'BRL',
+      reversesOperationId: null,
       createdAt: NOW.toISOString(),
     });
     expect(await balanceOf(sender)).toBe(7_500n);

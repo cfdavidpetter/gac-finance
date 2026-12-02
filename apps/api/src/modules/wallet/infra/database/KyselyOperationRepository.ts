@@ -6,7 +6,7 @@ import { TransactionContext } from '../../../../shared/infra/database/Transactio
 import { KYSELY } from '../../../../shared/infra/database/tokens.js';
 import type { DB } from '../../../../shared/infra/database/types.js';
 import type { Operation } from '../../domain/aggregates/Operation.js';
-import { DuplicateIdempotencyKeyException } from '../../domain/exceptions/index.js';
+import { DuplicateIdempotencyKeyException, OperationAlreadyReversedException } from '../../domain/exceptions/index.js';
 import type { OperationRepository } from '../../domain/repositories/OperationRepository.js';
 import { isUniqueViolation } from '../../../../shared/infra/database/isUniqueViolation.js';
 import { OperationPersistenceMapper } from './OperationPersistenceMapper.js';
@@ -27,11 +27,28 @@ export class KyselyOperationRepository extends BaseKyselyRepository implements O
     return row ? OperationPersistenceMapper.toDomain(row) : null;
   }
 
+  async findById(id: string): Promise<Operation | null> {
+    const row = await this.qb().selectFrom('operations').selectAll().where('id', '=', id).executeTakeFirst();
+    return row ? OperationPersistenceMapper.toDomain(row) : null;
+  }
+
+  async findActiveReversalOf(operationId: string): Promise<Operation | null> {
+    const row = await this.qb()
+      .selectFrom('operations')
+      .selectAll()
+      .where('reverses_operation_id', '=', operationId)
+      .where('status', 'in', ['PENDING', 'POSTED'])
+      .executeTakeFirst();
+    return row ? OperationPersistenceMapper.toDomain(row) : null;
+  }
+
   async create(operation: Operation): Promise<void> {
     try {
       await this.qb().insertInto('operations').values(OperationPersistenceMapper.toRow(operation)).execute();
     } catch (error) {
       if (isUniqueViolation(error, 'operations_initiated_by_idempotency_key_key')) throw new DuplicateIdempotencyKeyException();
+      // Two reversals of the same operation at once: the loser sees the winner's.
+      if (isUniqueViolation(error, 'operations_reverses_operation_id_active_key')) throw new OperationAlreadyReversedException();
       throw error;
     }
   }

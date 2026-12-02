@@ -18,6 +18,10 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   [ErrorCodes.SELF_TRANSFER_NOT_ALLOWED]: 'Você não pode transferir para você mesmo.',
   [ErrorCodes.RECIPIENT_NOT_FOUND]: 'Não encontramos essa pessoa. Busque de novo.',
   [ErrorCodes.LEDGER_UNAVAILABLE]: 'Saldo indisponível no momento. Tente de novo em instantes.',
+  [ErrorCodes.REVERSAL_NOT_COVERED]: 'Não dá para estornar: o valor já foi usado.',
+  [ErrorCodes.OPERATION_ALREADY_REVERSED]: 'Esta operação já foi estornada.',
+  [ErrorCodes.OPERATION_NOT_REVERSIBLE]: 'Esta operação não pode ser estornada.',
+  [ErrorCodes.OPERATION_NOT_FOUND]: 'Operação não encontrada.',
 };
 
 export const GENERIC_ERROR_MESSAGE = 'Algo deu errado. Tente novamente.';

@@ -106,3 +106,46 @@ test('with no balance, the transfer asks for a deposit first', async ({ browser 
   await expect(dialog.getByText('Você ainda não tem saldo para transferir. Faça um depósito primeiro.')).toBeVisible();
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
 });
+
+/** Sends `digits` cents to the person found by `search`. */
+async function send(page: Page, search: string, name: string, digits: string, label: string) {
+  const dialog = await startTransfer(page, search, name);
+  await dialog.getByLabel('Valor').pressSequentially(digits);
+  await dialog.getByRole('button', { name: 'Continuar' }).click();
+  await dialog.getByRole('button', { name: `Transferir ${label}` }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('the sender reverses a transfer from the activity and the money comes back; once spent, it cannot', async ({ browser }) => {
+  const [anaSurname, brunoSurname] = [uniqueSurname(), uniqueSurname()];
+  const ana = await newPerson(browser, 'Ana', anaSurname);
+  const bruno = await newPerson(browser, 'Bruno', brunoSurname);
+  await deposit(ana, '10000');
+  await send(ana, `bruno ${brunoSurname}`, `Bruno ${brunoSurname}`, '2500', 'R$ 25,00');
+  await expect(balance(ana).getByText('R$ 75,00')).toBeVisible();
+
+  await activity(ana).getByRole('button', { name: `Estornar: Para Bruno ${brunoSurname}` }).click();
+  const confirm = ana.getByRole('dialog', { name: 'Estornar transferência?' });
+  await expect(confirm).toContainText(`R$ 25,00 voltam de Bruno ${brunoSurname} para a sua conta`);
+  await confirm.getByRole('button', { name: 'Estornar' }).click();
+
+  await expect(confirm).toBeHidden();
+  await expect(ana.getByText('Estorno de R$ 25,00 realizado.')).toBeVisible();
+  await expect(balance(ana).getByText('R$ 100,00')).toBeVisible();
+  await expect(activity(ana).getByRole('listitem').first()).toContainText(`Estorno de Bruno ${brunoSurname}`);
+  await expect(activity(ana).getByRole('listitem').nth(1)).toContainText('Estornada');
+
+  await bruno.reload();
+  await expect(balance(bruno).getByText('R$ 0,00')).toBeVisible();
+  await expect(activity(bruno).getByRole('listitem').first()).toContainText(`Estorno para Ana ${anaSurname}`);
+
+  // Bruno spends part of a second transfer: Ana can no longer take it back.
+  await send(ana, `bruno ${brunoSurname}`, `Bruno ${brunoSurname}`, '2500', 'R$ 25,00');
+  await bruno.reload();
+  await send(bruno, `ana ${anaSurname}`, `Ana ${anaSurname}`, '1000', 'R$ 10,00');
+  await ana.reload();
+  await activity(ana).getByRole('button', { name: `Estornar: Para Bruno ${brunoSurname}` }).click();
+  const refused = ana.getByRole('dialog', { name: 'Estornar transferência?' });
+  await refused.getByRole('button', { name: 'Estornar' }).click();
+  await expect(refused.getByText('Não dá para estornar: o valor já foi usado.')).toBeVisible();
+});

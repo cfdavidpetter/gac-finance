@@ -22,6 +22,12 @@ export class KyselyWalletRepository extends BaseKyselyRepository implements Wall
     return row ? WalletPersistenceMapper.toDomain(row) : null;
   }
 
+  async findManyByIds(ids: string[]): Promise<Wallet[]> {
+    if (!ids.length) return [];
+    const rows = await this.qb().selectFrom('wallets').selectAll().where('id', 'in', ids).execute();
+    return rows.map((row) => WalletPersistenceMapper.toDomain(row));
+  }
+
   async create(wallet: Wallet): Promise<void> {
     try {
       await this.qb().insertInto('wallets').values(WalletPersistenceMapper.toRow(wallet)).execute();

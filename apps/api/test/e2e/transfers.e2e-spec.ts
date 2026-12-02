@@ -34,7 +34,7 @@ function activity(token: string) {
   return t.request({ method: 'GET', url: '/wallet/activity', token });
 }
 
-/** Only a reversal can take a wallet below zero, and reversals do not exist yet: go to the ledger directly. */
+/** Takes a wallet below zero straight in the ledger, as an operator's reversal would. */
 async function forceBalanceDown(walletId: string, cents: number) {
   const res = await fetch(`${process.env.LEDGER_URL}/v2/${process.env.LEDGER_NAME}/transactions?force=true`, {
     method: 'POST',
@@ -64,6 +64,7 @@ describe('POST /wallet/transfers', () => {
       status: 'POSTED',
       amountCents: '2500',
       currency: 'BRL',
+      reversesOperationId: null,
       createdAt: expect.any(String),
     });
     expect(await balanceOf(ana.token)).toBe('7500');

@@ -6,6 +6,8 @@ import { ActivityList } from './ActivityList';
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 
 const item = (over: Record<string, unknown>) => ({
   id: crypto.randomUUID(),
@@ -16,6 +18,8 @@ const item = (over: Record<string, unknown>) => ({
   currency: 'BRL',
   counterparty: null,
   description: null,
+  reversed: false,
+  reversible: false,
   createdAt: '2026-12-01T15:30:00.000Z',
   ...over,
 });
@@ -64,6 +68,101 @@ describe('ActivityList', () => {
     expect(pending).toHaveTextContent('Processando');
     expect(failed).toHaveTextContent('Recusada');
     expect(within(failed!).getByText('-R$ 25,00')).toHaveClass('line-through');
+  });
+
+  describe('reversals', () => {
+    const sent = item({ id: '5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e', counterparty: { name: 'Bruno Lima' }, reversible: true });
+    const reversal = { id: 'r1', type: 'REVERSAL', status: 'POSTED', amountCents: '2500', currency: 'BRL', reversesOperationId: sent.id };
+
+    it('shows a reversal by who it involved, and strikes the operation it gave back', async () => {
+      fakeFetch().reply({
+        status: 200,
+        body: {
+          items: [
+            item({ type: 'REVERSAL', direction: 'IN', counterparty: { name: 'Bruno Lima' }, description: 'Fraude' }),
+            item({ type: 'REVERSAL', direction: 'OUT', counterparty: { name: 'Ana Souza' } }),
+            item({ type: 'REVERSAL', direction: 'OUT', amountCents: '3000' }),
+            item({ counterparty: { name: 'Bruno Lima' }, reversed: true }),
+          ],
+        },
+      });
+      renderWithProviders(<ActivityList />);
+
+      const [back, out, deposit, given] = await within(region()).findAllByRole('listitem');
+      expect(back).toHaveTextContent('Estorno de Bruno Lima');
+      expect(back).toHaveTextContent('Fraude');
+      expect(back).toHaveTextContent('+R$ 25,00');
+      expect(out).toHaveTextContent('Estorno para Ana Souza');
+      expect(deposit).toHaveTextContent('Estorno de depósito');
+      expect(deposit).toHaveTextContent('-R$ 30,00');
+      expect(given).toHaveTextContent('Estornada');
+      expect(within(given!).getByText('-R$ 25,00')).toHaveClass('line-through');
+    });
+
+    it('offers to reverse only what the API says is reversible', async () => {
+      fakeFetch().reply({ status: 200, body: { items: [sent, item({ counterparty: { name: 'Carla Dias' } })] } });
+      renderWithProviders(<ActivityList />);
+
+      const [first, second] = await within(region()).findAllByRole('listitem');
+      expect(within(first!).getByRole('button', { name: 'Estornar: Para Bruno Lima' })).toBeInTheDocument();
+      expect(within(second!).queryByRole('button', { name: /Estornar/ })).not.toBeInTheDocument();
+    });
+
+    it('asks first, then reverses with an Idempotency-Key and refreshes the activity', async () => {
+      toast.success.mockReset();
+      const api = fakeFetch().reply(
+        { status: 200, body: { items: [sent] } },
+        { status: 201, body: reversal },
+        { status: 200, body: { items: [] } },
+      );
+      const { user } = renderWithProviders(<ActivityList />);
+
+      await user.click(await screen.findByRole('button', { name: 'Estornar: Para Bruno Lima' }));
+      const dialog = screen.getByRole('dialog', { name: 'Estornar transferência?' });
+      expect(dialog).toHaveTextContent('R$ 25,00 voltam de Bruno Lima para a sua conta');
+      await user.click(within(dialog).getByRole('button', { name: 'Estornar' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Estorno de R$ 25,00 realizado.'));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(api.calls[1]).toMatchObject({
+        url: `/api/wallet/operations/${sent.id}/reversal`,
+        method: 'POST',
+        headers: { 'idempotency-key': expect.stringMatching(/^[0-9a-f]{32}$/) },
+      });
+      await waitFor(() => expect(api.calls).toHaveLength(3));
+    });
+
+    it('cancelling sends nothing', async () => {
+      const api = fakeFetch().reply({ status: 200, body: { items: [sent] } });
+      const { user } = renderWithProviders(<ActivityList />);
+
+      await user.click(await screen.findByRole('button', { name: 'Estornar: Para Bruno Lima' }));
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(api.calls).toHaveLength(1);
+    });
+
+    it('when the money was already used, says so and keeps the dialog open; trying again reuses the key', async () => {
+      const api = fakeFetch().reply(
+        { status: 200, body: { items: [sent] } },
+        { status: 422, body: envelope(422, 'REVERSAL_NOT_COVERED') },
+        { status: 200, body: { items: [sent] } },
+        { status: 422, body: envelope(422, 'REVERSAL_NOT_COVERED') },
+        { status: 200, body: { items: [sent] } },
+      );
+      const { user } = renderWithProviders(<ActivityList />);
+
+      await user.click(await screen.findByRole('button', { name: 'Estornar: Para Bruno Lima' }));
+      const dialog = screen.getByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Estornar' }));
+      expect(await within(dialog).findByText('Não dá para estornar: o valor já foi usado.')).toBeInTheDocument();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Estornar' }));
+      await waitFor(() => expect(api.calls.filter((c) => c.method === 'POST')).toHaveLength(2));
+      const [a, b] = api.calls.filter((c) => c.method === 'POST');
+      expect(b!.headers['idempotency-key']).toBe(a!.headers['idempotency-key']);
+    });
   });
 
   it('says when there is nothing yet', async () => {

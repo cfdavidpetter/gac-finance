@@ -1,14 +1,18 @@
 import { AggregateRoot, EntityIdVO, InvalidValueException } from '@gac/core';
 import { DepositLimits, TransferLimits } from '@gac/contracts';
 import { IdempotencyKeyReusedException, InvalidAmountException } from '../exceptions/index.js';
+import { ReversalPolicy, type ReversalRequester } from '../services/ReversalPolicy.js';
 import { TransferPolicy } from '../services/TransferPolicy.js';
 import { IdempotencyKey } from '../vo/IdempotencyKey.js';
 import { Money } from '../vo/Money.js';
 import { RequestHash } from '../vo/RequestHash.js';
 import type { Wallet } from './Wallet.js';
 
-/** DEPOSIT: money comes from outside into a wallet. TRANSFER: from one user's wallet to another's. */
-export type OperationType = 'DEPOSIT' | 'TRANSFER';
+/**
+ * DEPOSIT: money comes from outside into a wallet. TRANSFER: from one user's wallet to another's.
+ * REVERSAL: gives back a DEPOSIT or TRANSFER; the money moves the other way, in a new ledger transaction.
+ */
+export type OperationType = 'DEPOSIT' | 'TRANSFER' | 'REVERSAL';
 
 /**
  * PENDING: recorded, the ledger has not confirmed yet (also after an ambiguous ledger answer).
@@ -16,7 +20,7 @@ export type OperationType = 'DEPOSIT' | 'TRANSFER';
  */
 export type OperationStatus = 'PENDING' | 'POSTED' | 'FAILED';
 
-const TYPES: readonly OperationType[] = ['DEPOSIT', 'TRANSFER'];
+const TYPES: readonly OperationType[] = ['DEPOSIT', 'TRANSFER', 'REVERSAL'];
 
 const TRANSITIONS: Record<OperationStatus, readonly OperationStatus[]> = {
   PENDING: ['POSTED', 'FAILED'],
@@ -28,9 +32,14 @@ type OperationProps = {
   type: OperationType;
   status: OperationStatus;
   amount: Money;
-  /** Null for deposits. */
+  /** Where the money leaves from. Null for deposits: it comes from outside. */
   sourceWalletId: EntityIdVO | null;
-  destinationWalletId: EntityIdVO;
+  /** Where it arrives. Null for the reversal of a deposit: it goes back outside. */
+  destinationWalletId: EntityIdVO | null;
+  /** For a REVERSAL, the operation it gives back. */
+  reversesOperationId: EntityIdVO | null;
+  /** The ledger may take the source below zero (a reversal by an operator). */
+  forced: boolean;
   initiatedBy: EntityIdVO;
   idempotencyKey: IdempotencyKey;
   requestHash: RequestHash;
@@ -48,7 +57,9 @@ export type RestoreOperationInput = {
   amountCents: string;
   currency: string;
   sourceWalletId: string | null;
-  destinationWalletId: string;
+  destinationWalletId: string | null;
+  reversesOperationId: string | null;
+  forced: boolean;
   initiatedBy: string;
   idempotencyKey: string;
   requestHash: string;
@@ -81,7 +92,7 @@ export class Operation extends AggregateRoot<OperationProps> {
     if (cents < BigInt(DepositLimits.minCents) || cents > BigInt(DepositLimits.maxCents)) throw new InvalidAmountException(DepositLimits);
     input.wallet.assertCanReceive();
 
-    return Operation.pending(input, { type: 'DEPOSIT', source: null, destination: input.wallet, description: null });
+    return Operation.pending(input, { type: 'DEPOSIT', source: null, destination: input.wallet.id, description: null });
   }
 
   /** `availableBalance` is the source balance read from the ledger just before. */
@@ -93,20 +104,42 @@ export class Operation extends AggregateRoot<OperationProps> {
     const description = input.description?.trim() || null;
     if (description && description.length > TransferLimits.descriptionMaxLength) throw new InvalidValueException('description is too long');
 
-    return Operation.pending(input, { type: 'TRANSFER', source: input.source, destination: input.destination, description });
+    return Operation.pending(input, { type: 'TRANSFER', source: input.source.id, destination: input.destination.id, description });
+  }
+
+  /** Gives back `original`: the same amount, the other way. See ReversalPolicy for who may and when. */
+  static requestReversal(input: Omit<RequestInput, 'amount' | 'initiatedBy'> & { original: Operation; requester: ReversalRequester }): Operation {
+    const { original, requester } = input;
+    const reason = ReversalPolicy.assertAllowed(original, requester);
+    return Operation.pending(
+      { ...input, amount: original.amount, initiatedBy: requester.userId },
+      {
+        type: 'REVERSAL',
+        source: original.props.destinationWalletId,
+        destination: original.props.sourceWalletId,
+        description: reason,
+        reverses: original.id,
+        forced: requester.by === 'OPERATOR',
+      },
+    );
   }
 
   static restore(input: RestoreOperationInput): Operation {
     if (!TYPES.includes(input.type as OperationType)) throw new InvalidValueException(`unknown operation type: ${input.type}`);
     if (!Object.hasOwn(TRANSITIONS, input.status)) throw new InvalidValueException(`unknown operation status: ${input.status}`);
     if (input.currency !== 'BRL') throw new InvalidValueException(`unsupported currency: ${input.currency}`);
+    if ((input.type === 'REVERSAL') !== (input.reversesOperationId !== null)) {
+      throw new InvalidValueException('only a reversal points to the operation it reverses');
+    }
     return new Operation(
       {
         type: input.type as OperationType,
         status: input.status as OperationStatus,
         amount: Money.of(input.amountCents, input.currency),
         sourceWalletId: input.sourceWalletId ? new EntityIdVO(input.sourceWalletId) : null,
-        destinationWalletId: new EntityIdVO(input.destinationWalletId),
+        destinationWalletId: input.destinationWalletId ? new EntityIdVO(input.destinationWalletId) : null,
+        reversesOperationId: input.reversesOperationId ? new EntityIdVO(input.reversesOperationId) : null,
+        forced: input.forced,
         initiatedBy: new EntityIdVO(input.initiatedBy),
         idempotencyKey: new IdempotencyKey(input.idempotencyKey),
         requestHash: RequestHash.restore(input.requestHash),
@@ -123,14 +156,23 @@ export class Operation extends AggregateRoot<OperationProps> {
 
   private static pending(
     input: RequestInput,
-    what: { type: OperationType; source: Wallet | null; destination: Wallet; description: string | null },
+    what: {
+      type: OperationType;
+      source: EntityIdVO | null;
+      destination: EntityIdVO | null;
+      description: string | null;
+      reverses?: EntityIdVO;
+      forced?: boolean;
+    },
   ): Operation {
     return new Operation({
       type: what.type,
       status: 'PENDING',
       amount: input.amount,
-      sourceWalletId: what.source?.id ?? null,
-      destinationWalletId: what.destination.id,
+      sourceWalletId: what.source,
+      destinationWalletId: what.destination,
+      reversesOperationId: what.reverses ?? null,
+      forced: what.forced ?? false,
       initiatedBy: new EntityIdVO(input.initiatedBy),
       idempotencyKey: input.idempotencyKey,
       requestHash: input.requestHash,
@@ -178,8 +220,16 @@ export class Operation extends AggregateRoot<OperationProps> {
     return this.props.sourceWalletId?.value ?? null;
   }
 
-  get destinationWalletId(): string {
-    return this.props.destinationWalletId.value;
+  get destinationWalletId(): string | null {
+    return this.props.destinationWalletId?.value ?? null;
+  }
+
+  get reversesOperationId(): string | null {
+    return this.props.reversesOperationId?.value ?? null;
+  }
+
+  get forced(): boolean {
+    return this.props.forced;
   }
 
   get initiatedBy(): string {

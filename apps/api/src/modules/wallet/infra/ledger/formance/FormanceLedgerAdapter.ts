@@ -7,6 +7,7 @@ import {
   type LedgerAccountProvisioner,
   type LedgerBalanceReader,
   type LedgerPostResult,
+  type LedgerRevertRequest,
   type LedgerTransactionRequest,
   type LedgerTransactionWriter,
 } from '../../../app/ports/Ledger.js';
@@ -16,6 +17,9 @@ import { type Currency, Money } from '../../../domain/vo/Money.js';
 type FormanceError = { errorCode?: string; errorMessage?: string };
 type FormanceTransaction = { id: number; reference?: string };
 type FormanceAccount = { address: string; volumes?: Record<string, { balance: number }> };
+
+/** Formance marks the reversing transaction with the id of the one it reverts. */
+const REVERTS_METADATA = 'com.formance.spec/state/reverts';
 
 /** Formance assets carry the precision: BRL/2 = cents. */
 const ASSETS: Record<Currency, string> = { BRL: 'BRL/2' };
@@ -79,6 +83,22 @@ export class FormanceLedgerAdapter implements LedgerAccountProvisioner, LedgerTr
     return { kind: 'unknown', reason: `HTTP ${res.status} ${res.body?.errorCode ?? ''}`.trim() };
   }
 
+  /** Formance's own revert: the original is marked `reverted` and can never be reverted twice. */
+  async revert(request: LedgerRevertRequest): Promise<LedgerPostResult> {
+    const id = encodeURIComponent(request.ledgerTransactionId);
+    const res = await this.send<{ data?: FormanceTransaction } & FormanceError>('POST', `/transactions/${id}/revert?force=${request.force}`);
+
+    if (!res) return { kind: 'unknown', reason: 'no response from the ledger' };
+    if (res.status === 201 && typeof res.body?.data?.id === 'number') return { kind: 'posted', ledgerTransactionId: String(res.body.data.id) };
+    // Reverted before (a retry after an ambiguous answer): answer the reversing transaction, nothing moved now.
+    if (res.status === 400 && res.body?.errorCode === 'ALREADY_REVERT') return this.findReversalOf(request.ledgerTransactionId);
+    if (res.status === 400 || (res.status === 404 && res.body?.errorCode === 'NOT_FOUND')) {
+      const code = res.body?.errorCode === 'INSUFFICIENT_FUND' ? INSUFFICIENT_FUNDS : (res.body?.errorCode ?? 'UNKNOWN');
+      return { kind: 'rejected', code, message: res.body?.errorMessage ?? 'rejected by the ledger' };
+    }
+    return { kind: 'unknown', reason: `HTTP ${res.status} ${res.body?.errorCode ?? ''}`.trim() };
+  }
+
   async balanceOf(account: LedgerAccountRef, currency: Currency): Promise<Money> {
     const res = await this.send<{ data?: FormanceAccount } & FormanceError>(
       'GET',
@@ -98,6 +118,14 @@ export class FormanceLedgerAdapter implements LedgerAccountProvisioner, LedgerTr
     const found = res?.status === 200 ? res.body?.cursor?.data?.[0] : undefined;
     if (found) return { kind: 'posted', ledgerTransactionId: String(found.id) };
     return { kind: 'unknown', reason: `reference ${reference} conflicted but could not be read back` };
+  }
+
+  private async findReversalOf(ledgerTransactionId: string): Promise<LedgerPostResult> {
+    const query = encodeURIComponent(JSON.stringify({ $match: { [`metadata[${REVERTS_METADATA}]`]: ledgerTransactionId } }));
+    const res = await this.send<{ cursor?: { data?: FormanceTransaction[] } }>('GET', `/transactions?pageSize=1&query=${query}`);
+    const found = res?.status === 200 ? res.body?.cursor?.data?.[0] : undefined;
+    if (found) return { kind: 'posted', ledgerTransactionId: String(found.id) };
+    return { kind: 'unknown', reason: `transaction ${ledgerTransactionId} is reverted but its reversal could not be read back` };
   }
 
   /** Null when there is no HTTP response at all (network error, timeout). */

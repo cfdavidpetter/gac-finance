@@ -10,6 +10,13 @@ export type LedgerTransactionRequest = {
   metadata: Record<string, string>;
 };
 
+/** Gives back a posted transaction with a new one that moves the same money the other way. */
+export type LedgerRevertRequest = {
+  ledgerTransactionId: string;
+  /** Lets the account the money comes back from go below zero. */
+  force: boolean;
+};
+
 /** Rejection code every adapter uses when the source account does not have enough money. */
 export const INSUFFICIENT_FUNDS = 'INSUFFICIENT_FUNDS';
 
@@ -31,6 +38,12 @@ export interface LedgerAccountProvisioner {
 /** Never throws: every outcome is a LedgerPostResult. */
 export interface LedgerTransactionWriter {
   post(transaction: LedgerTransactionRequest): Promise<LedgerPostResult>;
+  /**
+   * `posted` carries the id of the new, reversing transaction. Reverting the same transaction again answers that
+   * same id and moves nothing, so a retry after an ambiguous answer is safe. Without `force`, INSUFFICIENT_FUNDS
+   * when the money is no longer there.
+   */
+  revert(request: LedgerRevertRequest): Promise<LedgerPostResult>;
 }
 
 /** Throws LedgerUnavailableException when the ledger cannot answer. An unknown account has balance zero. */
