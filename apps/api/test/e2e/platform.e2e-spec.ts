@@ -37,6 +37,7 @@ describe('error envelope and trace id', () => {
     expect(traced.body.traceId).toBe('bff-trace-12345');
 
     const invalid = await t.request({ method: 'GET', url: '/me', headers: { 'x-trace-id': 'bad id with spaces' } });
-    expect(invalid.headers['x-trace-id']).toMatch(/^[0-9a-f-]{36}$/);
+    // Generated in the W3C trace id format, so tracing can adopt it.
+    expect(invalid.headers['x-trace-id']).toMatch(/^[0-9a-f]{32}$/);
   });
 });

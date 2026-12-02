@@ -1,6 +1,8 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Inject, Module, type OnModuleInit } from '@nestjs/common';
+import { CLOCK, type Clock } from '@gac/core';
 import { AppConfig } from '../config/AppConfig.js';
 import { OutboxRepository } from '../database/OutboxRepository.js';
+import { Metrics } from '../observability/Metrics.js';
 import { EventHandlerRegistry } from './EventHandlerRegistry.js';
 import { EventPublisher, InProcessEventPublisher } from './EventPublisher.js';
 import { OUTBOX_RELAY_OPTIONS, OUTBOX_STORE, OutboxRelay, type OutboxRelayOptions } from './OutboxRelay.js';
@@ -20,4 +22,18 @@ import { OUTBOX_RELAY_OPTIONS, OUTBOX_STORE, OutboxRelay, type OutboxRelayOption
   ],
   exports: [EventHandlerRegistry, OutboxRelay],
 })
-export class OutboxModule {}
+export class OutboxModule implements OnModuleInit {
+  constructor(
+    private readonly metrics: Metrics,
+    private readonly outbox: OutboxRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  onModuleInit(): void {
+    const backlog = () => this.outbox.backlog(this.clock.now());
+    this.metrics.gauge('outbox_pending_events', 'Events waiting to be delivered', [], async (set) => set({}, (await backlog()).pending));
+    this.metrics.gauge('outbox_oldest_pending_age_seconds', 'How long the oldest undelivered event has waited', [], async (set) =>
+      set({}, (await backlog()).oldestAgeSeconds),
+    );
+  }
+}

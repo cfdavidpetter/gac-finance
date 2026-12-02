@@ -1,17 +1,17 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
 import { ErrorCodes, type ErrorResponse, type TokenSetResponse, type UserResponse } from '@gac/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../session-cookies';
 import { callApi, isError } from './api-client';
 import { clearSession, readRefreshToken, writeSession } from './session';
+import { newTraceId } from './trace';
 
 const TRACE_ID = /^[\w-]{8,64}$/;
 
 /** Reuses a well-formed x-trace-id from the caller, otherwise starts a new one. */
 export function traceIdOf(request: Request): string {
   const incoming = request.headers.get('x-trace-id');
-  return incoming && TRACE_ID.test(incoming) ? incoming : randomUUID();
+  return incoming && TRACE_ID.test(incoming) ? incoming : newTraceId();
 }
 
 /**

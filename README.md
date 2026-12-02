@@ -45,6 +45,23 @@ pnpm --filter @gac/web dev
 
 Se os containers da API e do web estiverem rodando, pare antes com `docker compose stop api web` (mesmas portas).
 
+## Observabilidade
+
+```bash
+make up-obs
+```
+
+Sobe tudo do `make up` mais Grafana, Prometheus, Loki, Tempo e Alloy, com tracing ligado na API.
+
+- Grafana: http://localhost:3001 (sem login), pasta `gac-finance`: API, Use cases, Carteira e Explorar
+- Prometheus: http://localhost:9090
+
+A API escreve logs em JSON com `trace_id` e `user_id`; o Alloy lê os logs do container e manda ao Loki, e recebe os traces (OTLP) para o Tempo. Do log se chega ao trace e vice-versa. O `x-trace-id` que a API devolve (também no corpo dos erros) é o id do trace.
+
+Todo use case é registrado com `instrumentedUseCase()` no módulo: cada execução vira span, linha de log (entrada sem senhas e tokens, e-mail mascarado) e métrica `usecase_duration_seconds`. Um e2e falha se algum ficar de fora.
+
+As métricas ficam em `GET /metrics` numa porta separada (`METRICS_PORT`), fora da porta pública. Sem `OTEL_EXPORTER_OTLP_ENDPOINT` não há tracing; no `pnpm dev` com `make up-obs` rodando, use `http://localhost:4318`.
+
 ## Testes
 
 ```bash
@@ -77,7 +94,7 @@ e atualize `apps/api/src/shared/infra/database/types.ts`.
 
 ## Infra
 
-`make up`, `make infra`, `make seed`, `make down`, `make logs s=api`, `make psql`, `make smoke`.
+`make up`, `make up-obs`, `make infra`, `make seed`, `make down`, `make logs s=api`, `make psql`, `make smoke`.
 
 O script de init do Postgres e o realm do Keycloak só são aplicados com o volume vazio. Se mudar algum deles, rode `make reset && make up` (apaga os dados).
 

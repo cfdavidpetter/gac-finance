@@ -4,6 +4,7 @@ import { AUTH_USER_RESOLVER } from '../../../shared/infra/auth/AuthUser.js';
 import { AppConfig } from '../../../shared/infra/config/AppConfig.js';
 import { UnitOfWorkRegistry } from '../../../shared/infra/database/UnitOfWorkRegistry.js';
 import { HttpClient } from '../../../shared/infra/http/HttpClient.js';
+import { instrumentedUseCase } from '../../../shared/infra/observability/UseCaseInstrumentation.js';
 import type { IdentityProvider } from '../app/ports/IdentityProvider.js';
 import { IDENTITY_PROVIDER, USER_REPOSITORY } from '../app/tokens.js';
 import { GetMeUseCase } from '../app/usecases/GetMeUseCase.js';
@@ -34,21 +35,13 @@ import { KeycloakIdentityProvider } from './keycloak/KeycloakIdentityProvider.js
         new KeycloakIdentityProvider(http, new KeycloakAdminClient(http, config.keycloak), config.keycloak),
       inject: [HttpClient, AppConfig],
     },
-    {
-      provide: SignUpUseCase,
-      useFactory: (uow: UnitOfWork, users: UserRepository, identity: IdentityProvider, clock: Clock, logger: Logger) =>
-        new SignUpUseCase(uow, users, identity, clock, logger),
-      inject: [UNIT_OF_WORK, USER_REPOSITORY, IDENTITY_PROVIDER, CLOCK, LOGGER],
-    },
-    { provide: SignInUseCase, useFactory: (identity: IdentityProvider) => new SignInUseCase(identity), inject: [IDENTITY_PROVIDER] },
-    {
-      provide: RefreshSessionUseCase,
-      useFactory: (identity: IdentityProvider) => new RefreshSessionUseCase(identity),
-      inject: [IDENTITY_PROVIDER],
-    },
-    { provide: SignOutUseCase, useFactory: (identity: IdentityProvider) => new SignOutUseCase(identity), inject: [IDENTITY_PROVIDER] },
-    { provide: GetMeUseCase, useFactory: (users: UserRepository) => new GetMeUseCase(users), inject: [USER_REPOSITORY] },
-    { provide: SearchUsersUseCase, useFactory: (users: UserRepository) => new SearchUsersUseCase(users), inject: [USER_REPOSITORY] },
+    instrumentedUseCase(SignUpUseCase, (uow: UnitOfWork, users: UserRepository, identity: IdentityProvider, clock: Clock, logger: Logger) =>
+        new SignUpUseCase(uow, users, identity, clock, logger), [UNIT_OF_WORK, USER_REPOSITORY, IDENTITY_PROVIDER, CLOCK, LOGGER]),
+    instrumentedUseCase(SignInUseCase, (identity: IdentityProvider) => new SignInUseCase(identity), [IDENTITY_PROVIDER]),
+    instrumentedUseCase(RefreshSessionUseCase, (identity: IdentityProvider) => new RefreshSessionUseCase(identity), [IDENTITY_PROVIDER]),
+    instrumentedUseCase(SignOutUseCase, (identity: IdentityProvider) => new SignOutUseCase(identity), [IDENTITY_PROVIDER]),
+    instrumentedUseCase(GetMeUseCase, (users: UserRepository) => new GetMeUseCase(users), [USER_REPOSITORY]),
+    instrumentedUseCase(SearchUsersUseCase, (users: UserRepository) => new SearchUsersUseCase(users), [USER_REPOSITORY]),
   ],
   exports: [AUTH_USER_RESOLVER],
 })

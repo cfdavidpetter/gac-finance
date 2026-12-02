@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { IdentityModule } from './modules/identity/infra/identity.module.js';
 import { WalletModule } from './modules/wallet/infra/wallet.module.js';
@@ -8,6 +8,7 @@ import { AppConfig } from './shared/infra/config/AppConfig.js';
 import { DatabaseModule } from './shared/infra/database/database.module.js';
 import { HealthController } from './shared/infra/health/HealthController.js';
 import { GlobalExceptionFilter } from './shared/infra/http/GlobalExceptionFilter.js';
+import { ObservabilityModule, type ObservabilityOptions } from './shared/infra/observability/observability.module.js';
 import { OutboxModule } from './shared/infra/outbox/outbox.module.js';
 import { RateLimitGuard } from './shared/infra/rate-limit/RateLimitGuard.js';
 import { InMemoryRateLimitStore, RateLimitStore } from './shared/infra/rate-limit/RateLimitStore.js';
@@ -31,4 +32,8 @@ import { SharedModule } from './shared/infra/shared.module.js';
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
   ],
 })
-export class AppModule {}
+export class AppModule {
+  static register(options: ObservabilityOptions = {}): DynamicModule {
+    return { module: AppModule, imports: [ObservabilityModule.forRoot(options)] };
+  }
+}

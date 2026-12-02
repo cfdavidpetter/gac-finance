@@ -3,6 +3,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Kysely } from 'kysely';
 import { expect } from 'vitest';
 import { createApp } from '../../src/bootstrap.js';
+import type { ObservabilityOptions } from '../../src/shared/infra/observability/observability.module.js';
 import { KYSELY } from '../../src/shared/infra/database/tokens.js';
 import type { DB } from '../../src/shared/infra/database/types.js';
 import { e2eEnv } from './env.js';
@@ -26,8 +27,8 @@ export type TestApp = {
   close(): Promise<void>;
 };
 
-export async function startApp(): Promise<TestApp> {
-  const app = await createApp();
+export async function startApp(options: ObservabilityOptions = {}): Promise<TestApp> {
+  const app = await createApp(options);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   const db = app.get<Kysely<DB>>(KYSELY);

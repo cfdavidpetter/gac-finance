@@ -22,14 +22,16 @@ model User {
 }
 
 model OutboxEvent {
-  id          String    @id @db.Uuid
-  type        String
-  payload     Json
-  occurredOn  DateTime  @map("occurred_on") @db.Timestamptz(3)
-  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
-  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
-  attempts    Int       @default(0)
-  lastError   String?   @map("last_error")
+  id           String    @id @db.Uuid
+  type         String
+  payload      Json
+  occurredOn   DateTime  @map("occurred_on") @db.Timestamptz(3)
+  availableAt  DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  publishedAt  DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts     Int       @default(0)
+  lastError    String?   @map("last_error")
+  /// W3C trace context of the flow that recorded the event, so its delivery joins the same trace.
+  traceContext Json?     @map("trace_context")
 
   @@map("outbox_events")
 }

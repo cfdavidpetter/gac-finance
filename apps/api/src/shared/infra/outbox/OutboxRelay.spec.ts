@@ -1,6 +1,10 @@
 import type { EventHandler, PublishedEvent } from '@gac/core';
+import { context, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventHandlerRegistry } from './EventHandlerRegistry.js';
+import { installTestTracing } from '../../../../test/tracing.js';
+import { Metrics } from '../observability/Metrics.js';
+import { requestContext } from '../observability/RequestContext.js';
 import { InProcessEventPublisher } from './EventPublisher.js';
 import { backoffMs, type ClaimedEvent, OutboxRelay, type OutboxStore } from './OutboxRelay.js';
 
@@ -20,7 +24,7 @@ class FakeStore implements OutboxStore {
       r.attempts += 1;
       r.availableAt = leaseUntil;
     }
-    return due.map(({ id, type, payload, occurredOn, attempts }) => ({ id, type, payload, occurredOn, attempts }));
+    return due.map(({ id, type, payload, occurredOn, attempts, traceContext }) => ({ id, type, payload, occurredOn, attempts, traceContext }));
   }
 
   async markPublished(id: string, now: Date) {
@@ -50,7 +54,7 @@ describe('OutboxRelay', () => {
     store = new FakeStore();
     registry = new EventHandlerRegistry();
     now = NOW;
-    relay = new OutboxRelay(store, new InProcessEventPublisher(registry), { now: () => now }, { pollIntervalMs: 1000, batchSize: 10, leaseMs: 60_000 });
+    relay = new OutboxRelay(store, new InProcessEventPublisher(registry), { now: () => now }, { pollIntervalMs: 1000, batchSize: 10, leaseMs: 60_000 }, new Metrics());
   });
 
   it('delivers due events to their handlers and marks them published', async () => {
@@ -160,5 +164,85 @@ describe('EventHandlerRegistry', () => {
     expect(() => registry.register(h)).toThrow(/already registered/);
     expect(registry.handlersFor('t')).toEqual([h]);
     expect(registry.handlersFor('other')).toEqual([]);
+  });
+});
+
+describe('OutboxRelay tracing', () => {
+  const spans = installTestTracing();
+
+  function setup() {
+    const store = new FakeStore();
+    const registry = new EventHandlerRegistry();
+    const metrics = new Metrics();
+    const relay = new OutboxRelay(store, new InProcessEventPublisher(registry), { now: () => NOW }, { pollIntervalMs: 1000, batchSize: 10, leaseMs: 60_000 }, metrics);
+    return { store, registry, metrics, relay };
+  }
+
+  it('delivers inside the trace that recorded the event, with the handler work under it', async () => {
+    spans.reset();
+    const { store, registry, relay } = setup();
+    let traceIdInHandler: string | undefined;
+    registry.register(
+      handler('identity.user_registered', async () => {
+        traceIdInHandler = requestContext.get()?.traceId;
+        trace.getTracer('test').startSpan('provision wallet').end();
+      }),
+    );
+
+    // The request that recorded the event: its context is what OutboxRepository.append stores.
+    const origin = trace.getTracer('test').startSpan('POST /auth/signup');
+    const carrier: Record<string, string> = { trace_id: origin.spanContext().traceId };
+    propagation.inject(trace.setSpan(context.active(), origin), carrier);
+    origin.end();
+    store.add('identity.user_registered', { userId: 'u1' });
+    store.rows[0]!.traceContext = carrier;
+
+    await relay.runOnce();
+
+    const delivery = spans.getFinishedSpans().find((s) => s.name === 'outbox deliver identity.user_registered')!;
+    expect(delivery.spanContext().traceId).toBe(origin.spanContext().traceId);
+    expect(delivery.parentSpanContext?.spanId).toBe(origin.spanContext().spanId);
+    expect(delivery.attributes).toMatchObject({ 'messaging.message.id': 'e1', 'outbox.attempt': 1 });
+    const work = spans.getFinishedSpans().find((s) => s.name === 'provision wallet')!;
+    expect(work.parentSpanContext?.spanId).toBe(delivery.spanContext().spanId);
+    expect(traceIdInHandler).toBe(origin.spanContext().traceId);
+  });
+
+  it('counts deliveries and marks a failed one on its span', async () => {
+    spans.reset();
+    const { store, registry, metrics, relay } = setup();
+    registry.register(handler('a.ok'));
+    registry.register(
+      handler('a.broken', async () => {
+        throw new Error('ledger down');
+      }),
+    );
+    store.add('a.ok', {});
+    store.add('a.broken', {});
+
+    await relay.runOnce();
+
+    const text = await metrics.render();
+    expect(text).toContain('outbox_deliveries_total{type="a.ok",result="published"} 1');
+    expect(text).toContain('outbox_deliveries_total{type="a.broken",result="retry"} 1');
+    const failed = spans.getFinishedSpans().find((s) => s.name === 'outbox deliver a.broken')!;
+    expect(failed.status).toEqual({ code: SpanStatusCode.ERROR, message: 'ledger down' });
+  });
+
+  it('starts a trace of its own for events recorded without one', async () => {
+    spans.reset();
+    const { store, registry, relay } = setup();
+    let traceIdInHandler: string | undefined;
+    registry.register(
+      handler('a.old', async () => {
+        traceIdInHandler = requestContext.get()?.traceId;
+      }),
+    );
+    store.add('a.old', {});
+
+    await relay.runOnce();
+
+    expect(spans.getFinishedSpans().find((s) => s.name === 'outbox deliver a.old')!.parentSpanContext).toBeUndefined();
+    expect(traceIdInHandler).toBe('e1');
   });
 });

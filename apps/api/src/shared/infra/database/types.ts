@@ -23,6 +23,7 @@ export interface OutboxEventsTable {
   published_at: Timestamp | null;
   attempts: Generated<number>;
   last_error: string | null;
+  trace_context: ColumnType<Record<string, string> | null, string | null, string | null>;
 }
 
 export interface WalletsTable {

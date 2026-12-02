@@ -99,5 +99,23 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/signin")
 location=$(curl -s -o /dev/null -w '%{redirect_url}' "$WEB/home")
 [[ "$location" == *"/signin?next=%2Fhome" ]] && ok "web sends /home without session to /signin" || bad "web /home redirect: $location"
 
+# Only when the stack was started with make up-obs.
+if [[ -n "$(docker compose ps -q grafana 2>/dev/null)" ]]; then
+  echo "Observability"
+  GRAFANA="http://localhost:${GRAFANA_PORT:-3001}"
+  PROM="http://localhost:${PROMETHEUS_PORT:-9090}"
+  curl -fsS "$GRAFANA/api/health" >/dev/null && ok "Grafana up at $GRAFANA" || bad "Grafana at $GRAFANA"
+  dashboards=$(curl -fsS "$GRAFANA/api/search?tag=gac-finance" | json 'len(d)')
+  [[ "$dashboards" == "4" ]] && ok "4 dashboards provisioned" || bad "dashboards provisioned: $dashboards"
+  down=$(curl -fsS "$PROM/api/v1/targets" | json '",".join(t["labels"]["job"] for t in d["data"]["activeTargets"] if t["health"] != "up")')
+  [[ -z "$down" ]] && ok "Prometheus scrapes every target" || bad "Prometheus targets down: $down"
+  usecases=$(curl -fsS "$PROM/api/v1/query" --data-urlencode 'query=count(usecase_duration_seconds_count)' | json 'd["data"]["result"][0]["value"][1] if d["data"]["result"] else 0')
+  [[ "$usecases" != "0" ]] && ok "use case metrics present ($usecases series)" || bad "no use case metrics yet (make a request first)"
+  curl -fsS "$GRAFANA/api/datasources/proxy/uid/loki/ready" >/dev/null && ok "Loki ready" || bad "Loki not ready"
+  curl -fsS "$GRAFANA/api/datasources/proxy/uid/tempo/ready" >/dev/null && ok "Tempo ready" || bad "Tempo not ready"
+  traces=$(curl -fsS -G "$GRAFANA/api/datasources/proxy/uid/tempo/api/search" --data-urlencode 'q={resource.service.name="gac-finance-api"}' --data-urlencode 'limit=1' | json 'len(d.get("traces") or [])')
+  [[ "$traces" != "0" ]] && ok "API traces in Tempo" || bad "no API traces in Tempo yet (make a request first)"
+fi
+
 echo
 if [[ $fail == 0 ]]; then echo "All good."; else echo "There were failures."; exit 1; fi

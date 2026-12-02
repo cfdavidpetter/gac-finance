@@ -45,6 +45,18 @@ describe('POST /api/auth/signin', () => {
     expect(res.cookies.get('gac_rt')?.value).toBeTruthy();
   });
 
+  it('starts a trace when the caller sends none, and hands it to the API as traceparent', async () => {
+    const api = fakeFetch().reply({ status: 200, body: tokens }, { status: 200, body: user });
+
+    await signIn(post('/api/auth/signin', { email: 'ana@gac.dev', password: 'Secret123' }));
+
+    const traceId = api.calls[0]?.headers['x-trace-id'];
+    expect(traceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(api.calls[0]?.headers.traceparent).toMatch(new RegExp(`^00-${traceId}-[0-9a-f]{16}-01$`));
+    // The profile load belongs to the same trace.
+    expect(api.calls[1]?.headers['x-trace-id']).toBe(traceId);
+  });
+
   it('forwards the client address (first X-Forwarded-For entry) for per-client rate limiting', async () => {
     const api = fakeFetch().reply({ status: 200, body: tokens }, { status: 200, body: user });
     await signIn(post('/api/auth/signin', { email: 'ana@gac.dev', password: 'Secret123' }, { 'x-forwarded-for': '198.51.100.7, 10.0.0.2' }));

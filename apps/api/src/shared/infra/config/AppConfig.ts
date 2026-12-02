@@ -38,6 +38,7 @@ const EnvSchema = z.object({
   LEDGER_URL: z.url(),
   LEDGER_NAME: z.string().regex(/^[\w-]{1,63}$/, 'letters, digits, _ and - only'),
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
+  METRICS_PORT: z.coerce.number().int().min(0).max(65535).optional(),
 });
 
 export type RateLimitPolicyName = 'signin' | 'signup' | 'refresh' | 'userSearch';
@@ -75,6 +76,8 @@ export class AppConfig {
   readonly rateLimits: Record<RateLimitPolicyName, RateLimitPolicy>;
   readonly ledger: LedgerConfig;
   readonly outboxPollIntervalMs: number;
+  /** Port of the Prometheus endpoint. Undefined turns it off; 0 picks a free port. */
+  readonly metricsPort: number | undefined;
 
   private constructor(env: z.infer<typeof EnvSchema>) {
     this.port = env.PORT;
@@ -91,6 +94,7 @@ export class AppConfig {
     };
     this.ledger = { url: env.LEDGER_URL.replace(/\/+$/, ''), name: env.LEDGER_NAME };
     this.outboxPollIntervalMs = env.OUTBOX_POLL_INTERVAL_MS;
+    this.metricsPort = env.METRICS_PORT;
     this.keycloak = {
       url: env.KEYCLOAK_URL.replace(/\/+$/, ''),
       issuer: env.KEYCLOAK_ISSUER.replace(/\/+$/, ''),

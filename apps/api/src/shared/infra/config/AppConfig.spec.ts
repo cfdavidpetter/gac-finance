@@ -59,6 +59,13 @@ describe('AppConfig', () => {
     expect(AppConfig.fromEnv({ ...validEnv, TRUST_PROXY: value }).trustProxy).toEqual(expected);
   });
 
+  it('keeps the metrics endpoint off unless METRICS_PORT is set', () => {
+    expect(AppConfig.fromEnv(validEnv).metricsPort).toBeUndefined();
+    expect(AppConfig.fromEnv({ ...validEnv, METRICS_PORT: '9464' }).metricsPort).toBe(9464);
+    expect(AppConfig.fromEnv({ ...validEnv, METRICS_PORT: '0' }).metricsPort).toBe(0);
+    expect(() => AppConfig.fromEnv({ ...validEnv, METRICS_PORT: '70000' })).toThrow(/METRICS_PORT/);
+  });
+
   it('lists every invalid variable', () => {
     const { DATABASE_URL: _, ...missingDb } = validEnv;
     expect(() => AppConfig.fromEnv({ ...missingDb, KEYCLOAK_URL: 'not a url' })).toThrow(

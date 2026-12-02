@@ -1,6 +1,7 @@
 import 'server-only';
 import { ErrorCodes, type ErrorResponse } from '@gac/contracts';
 import { serverConfig } from './config';
+import { traceparentFor } from './trace';
 
 export type ApiResult<T> = { status: number; body: T | ErrorResponse };
 
@@ -24,7 +25,11 @@ export async function callApi<T>(
   const headers: Record<string, string> = { ...extra, accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
-  if (traceId) headers['x-trace-id'] = traceId;
+  if (traceId) {
+    headers['x-trace-id'] = traceId;
+    const traceparent = traceparentFor(traceId);
+    if (traceparent) headers.traceparent = traceparent;
+  }
   if (clientIp) headers['x-forwarded-for'] = clientIp;
 
   try {

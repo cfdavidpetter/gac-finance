@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../config/AppConfig.js';
+import { Metrics } from '../observability/Metrics.js';
 
 export type HttpRequest = {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -39,7 +40,10 @@ export abstract class HttpClient {
 
 @Injectable()
 export class FetchHttpClient extends HttpClient {
-  constructor(private readonly config: AppConfig) {
+  constructor(
+    private readonly config: AppConfig,
+    private readonly metrics: Metrics,
+  ) {
     super();
   }
 
@@ -54,6 +58,8 @@ export class FetchHttpClient extends HttpClient {
       body = new URLSearchParams(request.form).toString();
     }
 
+    const peer = new URL(request.url).host;
+    const stop = this.metrics.httpClientDuration.startTimer({ peer, method: request.method });
     let response: Response;
     let text: string;
     try {
@@ -65,8 +71,10 @@ export class FetchHttpClient extends HttpClient {
       });
       text = await response.text();
     } catch (error) {
+      stop({ status_code: 'error' });
       throw new HttpTransportError(request.url, error);
     }
+    stop({ status_code: String(response.status) });
 
     return { status: response.status, headers: response.headers, body: parseBody(text) as T };
   }

@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: help env up infra ledger-init down reset logs ps psql smoke seed
+.PHONY: help env up up-obs infra ledger-init down reset logs ps psql smoke seed
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -13,6 +13,10 @@ up: env ## Build and start everything (infra, API and web) and wait until health
 	$(COMPOSE) up -d --wait ledger
 	@$(MAKE) --no-print-directory ledger-init
 	$(COMPOSE) up -d --build --wait
+
+up-obs: export COMPOSE_PROFILES := observability
+up-obs: export OTEL_EXPORTER_OTLP_ENDPOINT := http://alloy:4318
+up-obs: up ## Like up, plus Grafana (http://localhost:3001), Prometheus, Loki, Tempo and Alloy, with tracing on
 
 infra: env ## Start only Postgres, Keycloak, Ledger and Redis (to run API and web with pnpm dev)
 	$(COMPOSE) up -d --wait postgres keycloak ledger redis
@@ -31,10 +35,10 @@ ledger-init: ## Create the ledger in Formance if it does not exist (idempotent)
 	fi
 
 down: ## Stop the containers (keeps the data)
-	$(COMPOSE) down
+	$(COMPOSE) --profile observability down
 
-reset: ## Stop everything and DELETE the data (Postgres volume)
-	$(COMPOSE) down -v --remove-orphans
+reset: ## Stop everything and DELETE the data (Postgres, Loki, Tempo and Prometheus volumes)
+	$(COMPOSE) --profile observability down -v --remove-orphans
 
 logs: ## Follow the logs (e.g. make logs s=keycloak)
 	$(COMPOSE) logs -f $(s)

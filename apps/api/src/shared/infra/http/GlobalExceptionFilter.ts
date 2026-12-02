@@ -15,7 +15,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const { statusCode, errors } = toErrorEnvelope(error);
 
     if (statusCode >= 500) {
-      this.logger.error({ traceId, method: request.method, url: request.url, err: error }, 'unhandled error');
+      this.logger.error({ msg: 'unhandled error', method: request.method, url: request.url, err: error });
     }
 
     void reply.status(statusCode).send({ statusCode, traceId, errors });

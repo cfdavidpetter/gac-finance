@@ -29,4 +29,4 @@ COPY --from=build --chown=node:node /out ./
 USER node
 EXPOSE 3333
 # Migrations are idempotent: applied on every start, before the server listens.
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node --import ./dist/instrumentation.js dist/main.js"]

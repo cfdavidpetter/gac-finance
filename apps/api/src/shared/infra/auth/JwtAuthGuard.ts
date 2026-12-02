@@ -2,6 +2,8 @@ import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@ne
 import { Reflector } from '@nestjs/core';
 import { UnauthorizedException } from '@gac/core';
 import { ErrorCodes } from '@gac/contracts';
+import { trace } from '@opentelemetry/api';
+import { requestContext } from '../observability/RequestContext.js';
 import { AccessTokenVerifier, InvalidAccessTokenError } from './AccessTokenVerifier.js';
 import { AUTH_USER_RESOLVER, type AuthUser, type AuthUserResolver } from './AuthUser.js';
 import { IS_PUBLIC } from './decorators.js';
@@ -43,6 +45,8 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     request.user = { id: userId, subject: claims.sub, email: claims.email, roles: claims.roles };
+    requestContext.setUser(userId);
+    trace.getActiveSpan()?.setAttribute('enduser.id', userId);
     return true;
   }
 }
