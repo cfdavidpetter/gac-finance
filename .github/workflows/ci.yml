@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A new push to a PR cancels its previous run; every commit on main runs to the end.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  api-e2e:
+    name: API e2e
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      # Keycloak and Formance from docker-compose; Postgres and Redis come from Testcontainers.
+      - name: Start Keycloak and Formance
+        run: make infra
+
+      - run: pnpm --filter @gac/api test:e2e
+
+      - name: Infra logs
+        if: failure()
+        run: docker compose logs --no-color keycloak ledger > infra.log 2>&1
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: api-e2e-infra-logs
+          path: infra.log
+          retention-days: 7
+
+  web-e2e:
+    name: Web e2e (Playwright)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Start Keycloak and Formance
+        run: make infra
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Chromium
+        run: pnpm --filter @gac/web exec playwright install --with-deps chromium
+
+      - run: pnpm --filter @gac/web test:e2e
+
+      - name: Infra logs
+        if: failure()
+        run: docker compose logs --no-color keycloak ledger > infra.log 2>&1
+
+      # Report and traces of the failed tests: open the trace with `npx playwright show-trace`.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-e2e-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+            infra.log
+          retention-days: 7
