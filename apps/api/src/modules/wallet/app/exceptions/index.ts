@@ -8,6 +8,13 @@ export class WalletNotFoundException extends NotFoundException {
   }
 }
 
+/** No wallet for the chosen recipient (unknown user, or a wallet still being created). */
+export class RecipientNotFoundException extends NotFoundException {
+  constructor() {
+    super([{ code: ErrorCodes.RECIPIENT_NOT_FOUND, message: 'Recipient not found' }]);
+  }
+}
+
 export class LedgerUnavailableException extends ServiceUnavailableException {
   constructor() {
     super([{ code: ErrorCodes.LEDGER_UNAVAILABLE, message: 'Ledger is unavailable, try again later' }]);

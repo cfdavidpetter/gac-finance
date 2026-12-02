@@ -1,4 +1,5 @@
 import { RequestDto } from '@gac/core';
+import { UserSearchLimits } from '@gac/contracts';
 import { z } from 'zod';
 import { EmailSchema } from '../../domain/vo/Email.js';
 import { NamePartSchema } from '../../domain/vo/PersonName.js';
@@ -57,5 +58,16 @@ export type GetMeProps = z.infer<typeof GetMeSchema>;
 export class GetMeRequest extends RequestDto<GetMeProps> {
   constructor(input: unknown) {
     super(input, GetMeSchema);
+  }
+}
+
+export const SearchUsersSchema = z.object({
+  userId: z.uuid(),
+  query: z.string().trim().min(UserSearchLimits.minQueryLength).max(UserSearchLimits.maxQueryLength),
+});
+export type SearchUsersProps = z.infer<typeof SearchUsersSchema>;
+export class SearchUsersRequest extends RequestDto<SearchUsersProps> {
+  constructor(input: unknown) {
+    super(input, SearchUsersSchema);
   }
 }

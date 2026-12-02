@@ -1,18 +1,22 @@
 import { AggregateRoot, EntityIdVO, InvalidValueException } from '@gac/core';
-import { DepositLimits } from '@gac/contracts';
+import { DepositLimits, TransferLimits } from '@gac/contracts';
 import { IdempotencyKeyReusedException, InvalidAmountException } from '../exceptions/index.js';
+import { TransferPolicy } from '../services/TransferPolicy.js';
 import { IdempotencyKey } from '../vo/IdempotencyKey.js';
 import { Money } from '../vo/Money.js';
 import { RequestHash } from '../vo/RequestHash.js';
 import type { Wallet } from './Wallet.js';
 
-export type OperationType = 'DEPOSIT';
+/** DEPOSIT: money comes from outside into a wallet. TRANSFER: from one user's wallet to another's. */
+export type OperationType = 'DEPOSIT' | 'TRANSFER';
 
 /**
  * PENDING: recorded, the ledger has not confirmed yet (also after an ambiguous ledger answer).
  * POSTED: the ledger has the transaction. FAILED: the ledger refused it, nothing moved.
  */
 export type OperationStatus = 'PENDING' | 'POSTED' | 'FAILED';
+
+const TYPES: readonly OperationType[] = ['DEPOSIT', 'TRANSFER'];
 
 const TRANSITIONS: Record<OperationStatus, readonly OperationStatus[]> = {
   PENDING: ['POSTED', 'FAILED'],
@@ -24,12 +28,15 @@ type OperationProps = {
   type: OperationType;
   status: OperationStatus;
   amount: Money;
-  walletId: EntityIdVO;
+  /** Null for deposits. */
+  sourceWalletId: EntityIdVO | null;
+  destinationWalletId: EntityIdVO;
   initiatedBy: EntityIdVO;
   idempotencyKey: IdempotencyKey;
   requestHash: RequestHash;
   ledgerTransactionId: string | null;
   failure: { code: string; message: string } | null;
+  description: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -40,16 +47,26 @@ export type RestoreOperationInput = {
   status: string;
   amountCents: string;
   currency: string;
-  walletId: string;
+  sourceWalletId: string | null;
+  destinationWalletId: string;
   initiatedBy: string;
   idempotencyKey: string;
   requestHash: string;
   ledgerTransactionId: string | null;
   failureCode: string | null;
   failureMessage: string | null;
+  description: string | null;
   createdAt: Date;
   updatedAt: Date;
   version: number;
+};
+
+type RequestInput = {
+  amount: Money;
+  initiatedBy: string;
+  idempotencyKey: IdempotencyKey;
+  requestHash: RequestHash;
+  now: Date;
 };
 
 /** Intent of a money movement. The ledger posting is identified by `ledgerReference`, unique per operation. */
@@ -59,54 +76,70 @@ export class Operation extends AggregateRoot<OperationProps> {
   }
 
   /** Simulated deposit: money comes from outside into the user's wallet. */
-  static requestDeposit(input: {
-    wallet: Wallet;
-    amount: Money;
-    initiatedBy: string;
-    idempotencyKey: IdempotencyKey;
-    requestHash: RequestHash;
-    now: Date;
-  }): Operation {
+  static requestDeposit(input: RequestInput & { wallet: Wallet }): Operation {
     const { cents } = input.amount;
-    if (cents < BigInt(DepositLimits.minCents) || cents > BigInt(DepositLimits.maxCents)) throw new InvalidAmountException();
+    if (cents < BigInt(DepositLimits.minCents) || cents > BigInt(DepositLimits.maxCents)) throw new InvalidAmountException(DepositLimits);
     input.wallet.assertCanReceive();
 
-    return new Operation({
-      type: 'DEPOSIT',
-      status: 'PENDING',
-      amount: input.amount,
-      walletId: input.wallet.id,
-      initiatedBy: new EntityIdVO(input.initiatedBy),
-      idempotencyKey: input.idempotencyKey,
-      requestHash: input.requestHash,
-      ledgerTransactionId: null,
-      failure: null,
-      createdAt: input.now,
-      updatedAt: input.now,
-    });
+    return Operation.pending(input, { type: 'DEPOSIT', source: null, destination: input.wallet, description: null });
+  }
+
+  /** `availableBalance` is the source balance read from the ledger just before. */
+  static requestTransfer(
+    input: RequestInput & { source: Wallet; destination: Wallet; availableBalance: Money; description?: string | null },
+  ): Operation {
+    if (input.source.userId !== input.initiatedBy) throw new InvalidValueException('a transfer must come from the wallet of who asks for it');
+    TransferPolicy.assertAllowed(input);
+    const description = input.description?.trim() || null;
+    if (description && description.length > TransferLimits.descriptionMaxLength) throw new InvalidValueException('description is too long');
+
+    return Operation.pending(input, { type: 'TRANSFER', source: input.source, destination: input.destination, description });
   }
 
   static restore(input: RestoreOperationInput): Operation {
-    if (input.type !== 'DEPOSIT') throw new InvalidValueException(`unknown operation type: ${input.type}`);
+    if (!TYPES.includes(input.type as OperationType)) throw new InvalidValueException(`unknown operation type: ${input.type}`);
     if (!Object.hasOwn(TRANSITIONS, input.status)) throw new InvalidValueException(`unknown operation status: ${input.status}`);
     if (input.currency !== 'BRL') throw new InvalidValueException(`unsupported currency: ${input.currency}`);
     return new Operation(
       {
-        type: input.type,
+        type: input.type as OperationType,
         status: input.status as OperationStatus,
         amount: Money.of(input.amountCents, input.currency),
-        walletId: new EntityIdVO(input.walletId),
+        sourceWalletId: input.sourceWalletId ? new EntityIdVO(input.sourceWalletId) : null,
+        destinationWalletId: new EntityIdVO(input.destinationWalletId),
         initiatedBy: new EntityIdVO(input.initiatedBy),
         idempotencyKey: new IdempotencyKey(input.idempotencyKey),
         requestHash: RequestHash.restore(input.requestHash),
         ledgerTransactionId: input.ledgerTransactionId,
         failure: input.failureCode ? { code: input.failureCode, message: input.failureMessage ?? '' } : null,
+        description: input.description,
         createdAt: input.createdAt,
         updatedAt: input.updatedAt,
       },
       new EntityIdVO(input.id),
       input.version,
     );
+  }
+
+  private static pending(
+    input: RequestInput,
+    what: { type: OperationType; source: Wallet | null; destination: Wallet; description: string | null },
+  ): Operation {
+    return new Operation({
+      type: what.type,
+      status: 'PENDING',
+      amount: input.amount,
+      sourceWalletId: what.source?.id ?? null,
+      destinationWalletId: what.destination.id,
+      initiatedBy: new EntityIdVO(input.initiatedBy),
+      idempotencyKey: input.idempotencyKey,
+      requestHash: input.requestHash,
+      ledgerTransactionId: null,
+      failure: null,
+      description: what.description,
+      createdAt: input.now,
+      updatedAt: input.now,
+    });
   }
 
   /** Same key must mean same request: a different body with a used key is a client bug, not a retry. */
@@ -141,8 +174,12 @@ export class Operation extends AggregateRoot<OperationProps> {
     return this.props.amount;
   }
 
-  get walletId(): string {
-    return this.props.walletId.value;
+  get sourceWalletId(): string | null {
+    return this.props.sourceWalletId?.value ?? null;
+  }
+
+  get destinationWalletId(): string {
+    return this.props.destinationWalletId.value;
   }
 
   get initiatedBy(): string {
@@ -163,6 +200,10 @@ export class Operation extends AggregateRoot<OperationProps> {
 
   get failure(): { code: string; message: string } | null {
     return this.props.failure;
+  }
+
+  get description(): string | null {
+    return this.props.description;
   }
 
   get createdAt(): Date {

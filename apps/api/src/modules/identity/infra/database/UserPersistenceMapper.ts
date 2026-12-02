@@ -10,6 +10,7 @@ export const UserPersistenceMapper = {
       email: user.email,
       first_name: user.firstName,
       last_name: user.lastName,
+      search_text: user.searchText,
       version: user.version,
       created_at: user.createdAt,
     };

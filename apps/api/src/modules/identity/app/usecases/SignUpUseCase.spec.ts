@@ -40,7 +40,7 @@ describe('SignUpUseCase', () => {
 
   beforeEach(() => {
     uow = new FakeUnitOfWork();
-    users = { findById: vi.fn(), findBySubject: vi.fn(), existsByEmail: vi.fn().mockResolvedValue(false) };
+    users = { findById: vi.fn(), findBySubject: vi.fn(), existsByEmail: vi.fn().mockResolvedValue(false), search: vi.fn() };
     identity = {
       createUser: vi.fn<IdentityProvider['createUser']>().mockResolvedValue({ subject: 'kc-sub-1' }),
       deleteUser: vi.fn<IdentityProvider['deleteUser']>().mockResolvedValue(undefined),

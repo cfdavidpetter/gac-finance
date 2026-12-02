@@ -40,6 +40,7 @@ describe('AppConfig', () => {
       signin: { limit: 10, windowSeconds: 60 },
       signup: { limit: 5, windowSeconds: 600 },
       refresh: { limit: 30, windowSeconds: 60 },
+      userSearch: { limit: 30, windowSeconds: 60 },
     });
     expect(config.trustProxy).toBe(false);
   });

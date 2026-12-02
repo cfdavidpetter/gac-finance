@@ -34,12 +34,13 @@ const EnvSchema = z.object({
   RATE_LIMIT_SIGNIN: RateLimitSchema.default({ limit: 10, windowSeconds: 60 }),
   RATE_LIMIT_SIGNUP: RateLimitSchema.default({ limit: 5, windowSeconds: 600 }),
   RATE_LIMIT_REFRESH: RateLimitSchema.default({ limit: 30, windowSeconds: 60 }),
+  RATE_LIMIT_USER_SEARCH: RateLimitSchema.default({ limit: 30, windowSeconds: 60 }),
   LEDGER_URL: z.url(),
   LEDGER_NAME: z.string().regex(/^[\w-]{1,63}$/, 'letters, digits, _ and - only'),
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
 });
 
-export type RateLimitPolicyName = 'signin' | 'signup' | 'refresh';
+export type RateLimitPolicyName = 'signin' | 'signup' | 'refresh' | 'userSearch';
 export type RateLimitPolicy = { limit: number; windowSeconds: number };
 
 export type LedgerConfig = {
@@ -86,6 +87,7 @@ export class AppConfig {
       signin: env.RATE_LIMIT_SIGNIN,
       signup: env.RATE_LIMIT_SIGNUP,
       refresh: env.RATE_LIMIT_REFRESH,
+      userSearch: env.RATE_LIMIT_USER_SEARCH,
     };
     this.ledger = { url: env.LEDGER_URL.replace(/\/+$/, ''), name: env.LEDGER_NAME };
     this.outboxPollIntervalMs = env.OUTBOX_POLL_INTERVAL_MS;

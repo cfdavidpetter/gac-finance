@@ -11,9 +11,12 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   [ErrorCodes.API_UNAVAILABLE]: 'Serviço indisponível no momento. Tente de novo em instantes.',
   [ErrorCodes.TOO_MANY_REQUESTS]: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
   [ErrorCodes.WALLET_NOT_FOUND]: 'Sua carteira ainda está sendo preparada. Tente de novo em instantes.',
-  [ErrorCodes.WALLET_NOT_ACTIVE]: 'Sua carteira não está liberada para depósitos.',
-  [ErrorCodes.INVALID_AMOUNT]: 'Informe um valor entre R$ 1,00 e R$ 50.000,00.',
-  [ErrorCodes.LEDGER_REJECTED]: 'O depósito foi recusado. Tente novamente.',
+  [ErrorCodes.WALLET_NOT_ACTIVE]: 'Carteira não liberada para esta operação no momento.',
+  [ErrorCodes.INVALID_AMOUNT]: 'Valor fora do limite permitido.',
+  [ErrorCodes.LEDGER_REJECTED]: 'A operação foi recusada. Tente novamente.',
+  [ErrorCodes.INSUFFICIENT_BALANCE]: 'Saldo insuficiente para esta transferência.',
+  [ErrorCodes.SELF_TRANSFER_NOT_ALLOWED]: 'Você não pode transferir para você mesmo.',
+  [ErrorCodes.RECIPIENT_NOT_FOUND]: 'Não encontramos essa pessoa. Busque de novo.',
   [ErrorCodes.LEDGER_UNAVAILABLE]: 'Saldo indisponível no momento. Tente de novo em instantes.',
 };
 

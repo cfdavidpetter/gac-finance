@@ -9,6 +9,7 @@ export interface UsersTable {
   email: string;
   first_name: string;
   last_name: string;
+  search_text: string;
   version: Generated<number>;
   created_at: Timestamp;
 }
@@ -43,13 +44,15 @@ export interface OperationsTable {
   status: string;
   amount_cents: BigIntColumn;
   currency: string;
-  wallet_id: string;
+  source_wallet_id: string | null;
+  destination_wallet_id: string;
   initiated_by: string;
   idempotency_key: string;
   request_hash: string;
   ledger_transaction_id: string | null;
   failure_code: string | null;
   failure_message: string | null;
+  description: string | null;
   version: Generated<number>;
   created_at: Timestamp;
   updated_at: Timestamp;

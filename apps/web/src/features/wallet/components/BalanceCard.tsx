@@ -1,18 +1,22 @@
 'use client';
 
 import type { WalletResponse } from '@gac/contracts';
-import { PlusIcon } from 'lucide-react';
+import { ArrowUpRightIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { formatCents } from '@/lib/money';
 import { useRedirectOnExpiredSession, useWallet } from '../hooks';
 import { DepositDialog } from './DepositDialog';
+import { TransferDialog } from './TransferDialog';
+
+type OpenDialog = { kind: 'deposit'; amountCents: string } | { kind: 'transfer' } | null;
 
 export function BalanceCard() {
   const wallet = useWallet();
-  const [depositOpen, setDepositOpen] = useState(false);
+  const [dialog, setDialog] = useState<OpenDialog>(null);
   useRedirectOnExpiredSession(wallet.error);
+  const active = wallet.data?.status === 'ACTIVE';
 
   return (
     <Card role="region" aria-labelledby="balance-title">
@@ -23,12 +27,28 @@ export function BalanceCard() {
       </CardHeader>
       <CardContent className="flex flex-wrap items-end justify-between gap-4">
         <Balance wallet={wallet.data} loading={wallet.isPending} failed={wallet.isError} onRetry={() => void wallet.refetch()} />
-        <Button onClick={() => setDepositOpen(true)} disabled={wallet.data?.status !== 'ACTIVE'}>
-          <PlusIcon aria-hidden />
-          Depositar
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => setDialog({ kind: 'deposit', amountCents: '0' })} disabled={!active}>
+            <PlusIcon aria-hidden />
+            Depositar
+          </Button>
+          <Button variant="outline" onClick={() => setDialog({ kind: 'transfer' })} disabled={!active}>
+            <ArrowUpRightIcon aria-hidden />
+            Transferir
+          </Button>
+        </div>
       </CardContent>
-      <DepositDialog open={depositOpen} onOpenChange={setDepositOpen} />
+      <DepositDialog
+        open={dialog?.kind === 'deposit'}
+        initialAmountCents={dialog?.kind === 'deposit' ? dialog.amountCents : '0'}
+        onOpenChange={(open) => !open && setDialog(null)}
+      />
+      <TransferDialog
+        open={dialog?.kind === 'transfer'}
+        balanceCents={wallet.data?.balanceCents ?? null}
+        onOpenChange={(open) => !open && setDialog(null)}
+        onDeposit={(amountCents) => setDialog({ kind: 'deposit', amountCents })}
+      />
     </Card>
   );
 }

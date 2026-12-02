@@ -5,8 +5,11 @@ import { UnitOfWorkRegistry } from '../../../shared/infra/database/UnitOfWorkReg
 import { HttpClient } from '../../../shared/infra/http/HttpClient.js';
 import { EventHandlerRegistry } from '../../../shared/infra/outbox/EventHandlerRegistry.js';
 import { UserRegisteredHandler } from '../app/handlers/UserRegisteredHandler.js';
+import type { ActivityReader } from '../app/ports/ActivityReader.js';
 import type { LedgerAccountProvisioner, LedgerBalanceReader, LedgerTransactionWriter } from '../app/ports/Ledger.js';
+import { OperationSettlement } from '../app/services/OperationSettlement.js';
 import {
+  ACTIVITY_READER,
   LEDGER_ACCOUNT_PROVISIONER,
   LEDGER_BALANCE_READER,
   LEDGER_TRANSACTION_WRITER,
@@ -15,12 +18,15 @@ import {
 } from '../app/tokens.js';
 import { DepositUseCase } from '../app/usecases/DepositUseCase.js';
 import { GetWalletUseCase } from '../app/usecases/GetWalletUseCase.js';
+import { ListActivityUseCase } from '../app/usecases/ListActivityUseCase.js';
 import { ProvisionWalletUseCase } from '../app/usecases/ProvisionWalletUseCase.js';
+import { TransferUseCase } from '../app/usecases/TransferUseCase.js';
 import { Operation } from '../domain/aggregates/Operation.js';
 import { Wallet } from '../domain/aggregates/Wallet.js';
 import type { OperationRepository } from '../domain/repositories/OperationRepository.js';
 import type { WalletRepository } from '../domain/repositories/WalletRepository.js';
 import { WalletController } from './controllers/WalletController.js';
+import { KyselyActivityReader } from './database/KyselyActivityReader.js';
 import { KyselyOperationRepository } from './database/KyselyOperationRepository.js';
 import { KyselyWalletRepository } from './database/KyselyWalletRepository.js';
 import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.js';
@@ -32,6 +38,7 @@ import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.j
     KyselyOperationRepository,
     { provide: WALLET_REPOSITORY, useExisting: KyselyWalletRepository },
     { provide: OPERATION_REPOSITORY, useExisting: KyselyOperationRepository },
+    { provide: ACTIVITY_READER, useClass: KyselyActivityReader },
     {
       provide: FormanceLedgerAdapter,
       useFactory: (http: HttpClient, config: AppConfig) => new FormanceLedgerAdapter(http, config.ledger),
@@ -52,16 +59,32 @@ import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.j
       inject: [WALLET_REPOSITORY, LEDGER_BALANCE_READER],
     },
     {
+      provide: OperationSettlement,
+      useFactory: (uow: UnitOfWork, operations: OperationRepository, ledger: LedgerTransactionWriter, clock: Clock, logger: Logger) =>
+        new OperationSettlement(uow, operations, ledger, clock, logger),
+      inject: [UNIT_OF_WORK, OPERATION_REPOSITORY, LEDGER_TRANSACTION_WRITER, CLOCK, LOGGER],
+    },
+    {
       provide: DepositUseCase,
+      useFactory: (wallets: WalletRepository, operations: OperationRepository, settlement: OperationSettlement, clock: Clock) =>
+        new DepositUseCase(wallets, operations, settlement, clock),
+      inject: [WALLET_REPOSITORY, OPERATION_REPOSITORY, OperationSettlement, CLOCK],
+    },
+    {
+      provide: TransferUseCase,
       useFactory: (
-        uow: UnitOfWork,
         wallets: WalletRepository,
         operations: OperationRepository,
-        ledger: LedgerTransactionWriter,
+        balances: LedgerBalanceReader,
+        settlement: OperationSettlement,
         clock: Clock,
-        logger: Logger,
-      ) => new DepositUseCase(uow, wallets, operations, ledger, clock, logger),
-      inject: [UNIT_OF_WORK, WALLET_REPOSITORY, OPERATION_REPOSITORY, LEDGER_TRANSACTION_WRITER, CLOCK, LOGGER],
+      ) => new TransferUseCase(wallets, operations, balances, settlement, clock),
+      inject: [WALLET_REPOSITORY, OPERATION_REPOSITORY, LEDGER_BALANCE_READER, OperationSettlement, CLOCK],
+    },
+    {
+      provide: ListActivityUseCase,
+      useFactory: (wallets: WalletRepository, activity: ActivityReader) => new ListActivityUseCase(wallets, activity),
+      inject: [WALLET_REPOSITORY, ACTIVITY_READER],
     },
     {
       provide: UserRegisteredHandler,

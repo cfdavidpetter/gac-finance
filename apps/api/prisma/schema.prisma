@@ -6,15 +6,18 @@ datasource db {
 }
 
 model User {
-  id        String   @id @db.Uuid
+  id         String   @id @db.Uuid
   /// Keycloak `sub`
-  subject   String   @unique
-  email     String   @unique
-  firstName String   @map("first_name")
-  lastName  String   @map("last_name")
-  version   Int      @default(0)
-  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  subject    String   @unique
+  email      String   @unique
+  firstName  String   @map("first_name")
+  lastName   String   @map("last_name")
+  /// Name and email lower-cased and without accents, for the recipient search (pg_trgm index)
+  searchText String   @map("search_text")
+  version    Int      @default(0)
+  createdAt  DateTime @map("created_at") @db.Timestamptz(3)
 
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_search_text_trgm_idx")
   @@map("users")
 }
 
@@ -42,7 +45,8 @@ model Wallet {
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
 
-  operations Operation[]
+  outgoing Operation[] @relation("OperationSource")
+  incoming Operation[] @relation("OperationDestination")
 
   @@map("wallets")
 }
@@ -50,26 +54,31 @@ model Wallet {
 /// Intent of a money movement and its link to the ledger transaction.
 model Operation {
   id                  String   @id @db.Uuid
-  /// DEPOSIT
+  /// DEPOSIT | TRANSFER
   type                String
   /// PENDING | POSTED | FAILED
   status              String
   amountCents         BigInt   @map("amount_cents")
   currency            String
-  walletId            String   @map("wallet_id") @db.Uuid
+  /// Null for deposits: the money comes from outside
+  sourceWalletId      String?  @map("source_wallet_id") @db.Uuid
+  destinationWalletId String   @map("destination_wallet_id") @db.Uuid
   initiatedBy         String   @map("initiated_by") @db.Uuid
   idempotencyKey      String   @map("idempotency_key")
   requestHash         String   @map("request_hash")
   ledgerTransactionId String?  @map("ledger_transaction_id")
   failureCode         String?  @map("failure_code")
   failureMessage      String?  @map("failure_message")
+  description         String?
   version             Int      @default(0)
   createdAt           DateTime @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime @map("updated_at") @db.Timestamptz(3)
 
-  wallet Wallet @relation(fields: [walletId], references: [id])
+  source      Wallet? @relation("OperationSource", fields: [sourceWalletId], references: [id], onDelete: Restrict)
+  destination Wallet  @relation("OperationDestination", fields: [destinationWalletId], references: [id])
 
   @@unique([initiatedBy, idempotencyKey])
-  @@index([walletId, createdAt])
+  @@index([initiatedBy, createdAt])
+  @@index([destinationWalletId, createdAt])
   @@map("operations")
 }

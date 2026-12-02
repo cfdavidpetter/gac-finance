@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Kysely } from 'kysely';
+import { expect } from 'vitest';
 import { createApp } from '../../src/bootstrap.js';
 import { KYSELY } from '../../src/shared/infra/database/tokens.js';
 import type { DB } from '../../src/shared/infra/database/types.js';
@@ -109,4 +110,61 @@ async function adminToken(): Promise<string> {
     }),
   });
   return ((await res.json()) as { access_token: string }).access_token;
+}
+
+export const E2E_PASSWORD = 'Secret123';
+
+export function expectError(res: { status: number; body: any }, status: number, code: string) {
+  expect(res.status).toBe(status);
+  expect(res.body).toMatchObject({ statusCode: status, errors: expect.arrayContaining([expect.objectContaining({ code })]) });
+}
+
+/** Users with wallets, for the wallet specs. `app` is read lazily because the app starts in beforeAll. */
+export function walletActions(app: () => TestApp, keycloak: KeycloakCleaner) {
+  /** Signs up and in. */
+  async function newUser(name: { firstName: string; lastName: string } = { firstName: 'Ana', lastName: 'Souza' }, email = uniqueEmail()) {
+    keycloak.track(email);
+    const signUp = await app().request({ method: 'POST', url: '/auth/signup', body: { email, password: E2E_PASSWORD, ...name } });
+    expect(signUp.status).toBe(201);
+    const signIn = await app().request({ method: 'POST', url: '/auth/signin', body: { email, password: E2E_PASSWORD } });
+    expect(signIn.status).toBe(200);
+    return { userId: signUp.body.id as string, token: signIn.body.accessToken as string, email };
+  }
+
+  /** The wallet is provisioned by the outbox relay, shortly after sign up. */
+  async function activeWallet(token: string, timeoutMs = 10_000) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const res = await app().request({ method: 'GET', url: '/wallet', token });
+      if (res.status === 200 && res.body.status === 'ACTIVE') return res.body;
+      if (Date.now() > deadline) throw new Error(`wallet not active after ${timeoutMs}ms: ${res.status} ${JSON.stringify(res.body)}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+
+  /** A user whose wallet is ready to use. */
+  async function readyUser(name?: { firstName: string; lastName: string }, email?: string) {
+    const user = await newUser(name, email);
+    const wallet = await activeWallet(user.token);
+    return { ...user, walletId: wallet.id as string };
+  }
+
+  /** `null` sends no Idempotency-Key. */
+  function deposit(token: string, amountCents: unknown, idempotencyKey: string | null = randomUUID()) {
+    return app().request({
+      method: 'POST',
+      url: '/wallet/deposits',
+      token,
+      body: { amountCents },
+      headers: idempotencyKey ? { 'idempotency-key': idempotencyKey } : {},
+    });
+  }
+
+  async function balanceOf(token: string): Promise<string> {
+    const res = await app().request({ method: 'GET', url: '/wallet', token });
+    expect(res.status).toBe(200);
+    return res.body.balanceCents;
+  }
+
+  return { newUser, activeWallet, readyUser, deposit, balanceOf };
 }

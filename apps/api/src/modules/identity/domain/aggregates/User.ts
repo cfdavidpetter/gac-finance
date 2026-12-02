@@ -2,6 +2,7 @@ import { AggregateRoot, EntityIdVO, InvalidValueException } from '@gac/core';
 import { UserRegistered } from '../events/UserRegistered.js';
 import { Email } from '../vo/Email.js';
 import { PersonName } from '../vo/PersonName.js';
+import { normalizeForSearch } from '../vo/SearchQuery.js';
 
 type UserProps = {
   /** Keycloak `sub`: the link between the local user and the identity provider. */
@@ -85,5 +86,10 @@ export class User extends AggregateRoot<UserProps> {
 
   get createdAt(): Date {
     return this.props.createdAt;
+  }
+
+  /** What the recipient search matches against: name, surname and email, normalized. */
+  get searchText(): string {
+    return normalizeForSearch(`${this.firstName} ${this.lastName} ${this.email}`);
   }
 }

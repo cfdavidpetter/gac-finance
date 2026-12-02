@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centsFromInput, formatCents, inputFromCents } from './money';
+import { centsFromInput, formatCents, inputFromCents, shortfallCents } from './money';
 
 describe('formatCents', () => {
   it.each([
@@ -34,5 +34,17 @@ describe('currency input', () => {
   it('shows cents without the currency symbol', () => {
     expect(inputFromCents('0')).toBe('0,00');
     expect(inputFromCents('123456')).toBe('1.234,56');
+  });
+});
+
+describe('shortfallCents', () => {
+  it.each([
+    ['the balance covers it', '10000', '2500', '0'],
+    ['exactly the balance', '2500', '2500', '0'],
+    ['one cent short', '2499', '2500', '1'],
+    ['an empty wallet', '0', '2500', '2500'],
+    ['a negative balance adds the debt', '-8000', '5000', '13000'],
+  ])('%s', (_, balance, amount, missing) => {
+    expect(shortfallCents(balance, amount)).toBe(missing);
   });
 });

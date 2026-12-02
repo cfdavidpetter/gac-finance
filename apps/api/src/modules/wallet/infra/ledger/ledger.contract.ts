@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import type { LedgerAccountProvisioner, LedgerBalanceReader, LedgerTransactionWriter } from '../../app/ports/Ledger.js';
+import { INSUFFICIENT_FUNDS, type LedgerAccountProvisioner, type LedgerBalanceReader, type LedgerTransactionWriter } from '../../app/ports/Ledger.js';
 import { LedgerAccountRef } from '../../domain/vo/LedgerAccountRef.js';
 import { Money } from '../../domain/vo/Money.js';
 
@@ -57,8 +57,22 @@ export function describeLedgerContract(name: string, makeLedger: () => Ledger): 
         postings: [{ from, to: wallet(), amount: Money.of(101) }],
         metadata: {},
       });
-      expect(result).toMatchObject({ kind: 'rejected', code: 'INSUFFICIENT_FUND' });
+      expect(result).toMatchObject({ kind: 'rejected', code: INSUFFICIENT_FUNDS });
       expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(100n);
+    });
+
+    it('a transfer between wallets moves the money from one to the other', async () => {
+      const ledger = makeLedger();
+      const [from, to] = [wallet(), wallet()];
+      await ledger.post(deposit(from, 1_000));
+      const result = await ledger.post({
+        reference: `op:${randomUUID()}`,
+        postings: [{ from, to, amount: Money.of(1_000) }],
+        metadata: {},
+      });
+      expect(result).toEqual({ kind: 'posted', ledgerTransactionId: expect.any(String) });
+      expect((await ledger.balanceOf(from, 'BRL')).cents).toBe(0n);
+      expect((await ledger.balanceOf(to, 'BRL')).cents).toBe(1_000n);
     });
   });
 }

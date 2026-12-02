@@ -10,7 +10,7 @@ const createdAt = new Date('2026-12-01T12:00:00Z');
 describe('GetMeUseCase', () => {
   it('returns the user profile', async () => {
     const user = User.restore({ id, subject: 'kc-1', email: 'ana@gac.dev', firstName: 'Ana', lastName: 'Souza', createdAt, version: 0 });
-    const users = { findById: vi.fn().mockResolvedValue(user), findBySubject: vi.fn(), existsByEmail: vi.fn() };
+    const users = { findById: vi.fn().mockResolvedValue(user), findBySubject: vi.fn(), existsByEmail: vi.fn(), search: vi.fn() };
 
     await expect(new GetMeUseCase(users).execute(new GetMeRequest({ userId: id }))).resolves.toEqual({
       id,
@@ -23,7 +23,7 @@ describe('GetMeUseCase', () => {
   });
 
   it('throws UserNotFoundException when the user does not exist', async () => {
-    const users = { findById: vi.fn().mockResolvedValue(null), findBySubject: vi.fn(), existsByEmail: vi.fn() };
+    const users = { findById: vi.fn().mockResolvedValue(null), findBySubject: vi.fn(), existsByEmail: vi.fn(), search: vi.fn() };
     await expect(new GetMeUseCase(users).execute(new GetMeRequest({ userId: id }))).rejects.toBeInstanceOf(UserNotFoundException);
   });
 });

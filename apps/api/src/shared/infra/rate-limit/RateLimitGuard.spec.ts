@@ -10,18 +10,22 @@ class Routes {
   @RateLimit('signin')
   signIn() {}
 
+  @RateLimit('userSearch', { per: 'user' })
+  search() {}
+
   open() {}
 }
 
 const config = {
-  rateLimits: { signin: { limit: 2, windowSeconds: 60 }, signup: { limit: 1, windowSeconds: 600 }, refresh: { limit: 5, windowSeconds: 60 } },
+  rateLimits: { signin: { limit: 2, windowSeconds: 60 }, signup: { limit: 1, windowSeconds: 600 }, refresh: { limit: 5, windowSeconds: 60 }, userSearch: { limit: 1, windowSeconds: 60 } },
 } as AppConfig;
 
-function context(handler: () => void, ip: string) {
+function context(handler: () => void, ip: string, userId?: string) {
   const reply = { header: vi.fn() };
+  const user = userId ? { id: userId } : undefined;
   const ctx = {
     getHandler: () => handler,
-    switchToHttp: () => ({ getRequest: () => ({ ip }), getResponse: () => reply }),
+    switchToHttp: () => ({ getRequest: () => ({ ip, user }), getResponse: () => reply }),
   } as unknown as ExecutionContext;
   return { ctx, reply };
 }
@@ -51,6 +55,13 @@ describe('RateLimitGuard', () => {
     await g.canActivate(context(Routes.prototype.signIn, '1.1.1.1').ctx);
     await g.canActivate(context(Routes.prototype.signIn, '1.1.1.1').ctx);
     expect(await g.canActivate(context(Routes.prototype.signIn, '2.2.2.2').ctx)).toBe(true);
+  });
+
+  it('a per-user policy counts each signed-in user separately, even behind the same IP', async () => {
+    const g = guard();
+    expect(await g.canActivate(context(Routes.prototype.search, '1.1.1.1', 'user-a').ctx)).toBe(true);
+    expect(await g.canActivate(context(Routes.prototype.search, '1.1.1.1', 'user-b').ctx)).toBe(true);
+    await expect(g.canActivate(context(Routes.prototype.search, '2.2.2.2', 'user-a').ctx)).rejects.toBeInstanceOf(TooManyRequestsException);
   });
 
   it('lets the request through when the store is unavailable', async () => {

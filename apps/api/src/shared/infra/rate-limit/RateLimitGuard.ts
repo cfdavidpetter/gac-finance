@@ -3,13 +3,20 @@ import { Reflector } from '@nestjs/core';
 import { TooManyRequestsException } from '@gac/core';
 import { ErrorCodes } from '@gac/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AuthUser } from '../auth/AuthUser.js';
 import { AppConfig, type RateLimitPolicyName } from '../config/AppConfig.js';
 import { RateLimitStore } from './RateLimitStore.js';
 
 const RATE_LIMIT_POLICY = 'gac:rateLimitPolicy';
 
-/** Limits requests per client IP on the route, with the policy configured in AppConfig.rateLimits. */
-export const RateLimit = (policy: RateLimitPolicyName) => SetMetadata(RATE_LIMIT_POLICY, policy);
+type RateLimitRule = { policy: RateLimitPolicyName; per: 'ip' | 'user' };
+
+/**
+ * Limits requests on the route with the policy configured in AppConfig.rateLimits, counted per client IP
+ * (public routes) or per signed-in user.
+ */
+export const RateLimit = (policy: RateLimitPolicyName, { per = 'ip' }: { per?: 'ip' | 'user' } = {}) =>
+  SetMetadata(RATE_LIMIT_POLICY, { policy, per } satisfies RateLimitRule);
 
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -22,17 +29,18 @@ export class RateLimitGuard implements CanActivate {
   private readonly logger = new Logger('RateLimitGuard');
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    const policyName = this.reflector.get<RateLimitPolicyName | undefined>(RATE_LIMIT_POLICY, ctx.getHandler());
-    if (!policyName) return true;
+    const rule = this.reflector.get<RateLimitRule | undefined>(RATE_LIMIT_POLICY, ctx.getHandler());
+    if (!rule) return true;
 
-    const { limit, windowSeconds } = this.config.rateLimits[policyName];
+    const { limit, windowSeconds } = this.config.rateLimits[rule.policy];
     const http = ctx.switchToHttp();
+    const request = http.getRequest<FastifyRequest & { user?: AuthUser }>();
     // request.ip honors X-Forwarded-For only from proxies listed in TRUST_PROXY.
-    const ip = http.getRequest<FastifyRequest>().ip;
+    const client = rule.per === 'user' && request.user ? `user:${request.user.id}` : request.ip;
 
     let hit;
     try {
-      hit = await this.store.hit(`${policyName}:${ip}`, windowSeconds * 1000);
+      hit = await this.store.hit(`${rule.policy}:${client}`, windowSeconds * 1000);
     } catch (error) {
       // Fail open: an unavailable counter must not take sign in down. Keycloak still limits per account.
       this.logger.warn(`rate limit skipped, store unavailable: ${String(error)}`);

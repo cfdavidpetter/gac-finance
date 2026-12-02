@@ -1,12 +1,27 @@
 'use client';
 
-import { type DepositBody, ErrorCodes, type OperationResponse, type WalletResponse } from '@gac/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type ActivityResponse,
+  type DepositBody,
+  ErrorCodes,
+  type OperationResponse,
+  type TransferBody,
+  type UserSearchResponse,
+  UserSearchLimits,
+  type WalletResponse,
+} from '@gac/contracts';
+import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, getJson, postJson } from '@/lib/http';
 
-export const walletKeys = { wallet: ['wallet'] as const };
+export const walletKeys = {
+  wallet: ['wallet'] as const,
+  activity: ['wallet', 'activity'] as const,
+  userSearch: (query: string) => ['users', 'search', query] as const,
+};
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 const PROVISIONING_POLL_MS = 2000;
 const PENDING_RETRY_MS = 1500;
@@ -35,24 +50,61 @@ export function useWallet() {
   });
 }
 
+/** The last operations of the wallet, newest first. */
+export function useActivity() {
+  return useQuery<ActivityResponse, ApiError>({
+    queryKey: walletKeys.activity,
+    queryFn: () => getJson<ActivityResponse>('/api/wallet/activity'),
+    retry: (count, error) => error.status !== 401 && count < 1,
+  });
+}
+
+/**
+ * People matching `text`, searched once the user stops typing. Nothing is asked below the minimum length;
+ * while a new search runs, the previous results stay on screen.
+ */
+export function useUserSearch(text: string) {
+  const query = useDebounced(text.trim(), SEARCH_DEBOUNCE_MS);
+  const enabled = query.length >= UserSearchLimits.minQueryLength;
+  const result = useQuery<UserSearchResponse, ApiError>({
+    queryKey: walletKeys.userSearch(query),
+    queryFn: () => getJson<UserSearchResponse>(`/api/users/search?q=${encodeURIComponent(query)}`),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    retry: false,
+  });
+  return { ...result, enabled, settled: enabled && query === text.trim() && !result.isFetching };
+}
+
 /**
  * Deposits with an Idempotency-Key per intent: retrying the same amount after a failure reuses the key, so
  * it can never be credited twice; another amount is another intent. A PENDING answer is retried with the
  * same key a few times, which lets the API settle it.
  */
 export function useDeposit() {
-  const queryClient = useQueryClient();
-  const intent = useRef<{ key: string; amountCents: string } | null>(null);
+  return useOperation<DepositBody>('/api/wallet/deposits');
+}
 
-  return useMutation<OperationResponse, ApiError, DepositBody>({
+/** Same guarantees as useDeposit: the intent is the whole body (recipient, amount and message). */
+export function useTransfer() {
+  return useOperation<TransferBody>('/api/wallet/transfers');
+}
+
+function useOperation<TBody extends object>(url: string) {
+  const queryClient = useQueryClient();
+  const intent = useRef<{ key: string; body: string } | null>(null);
+
+  return useMutation<OperationResponse, ApiError, TBody>({
     mutationFn: async (body) => {
-      if (intent.current?.amountCents !== body.amountCents) intent.current = { key: newIdempotencyKey(), amountCents: body.amountCents };
+      const fingerprint = JSON.stringify(body);
+      if (intent.current?.body !== fingerprint) intent.current = { key: newIdempotencyKey(), body: fingerprint };
       const headers = { 'Idempotency-Key': intent.current.key };
 
-      let operation = await postJson<OperationResponse>('/api/wallet/deposits', body, headers);
+      let operation = await postJson<OperationResponse>(url, body, headers);
       for (let i = 0; operation.status === 'PENDING' && i < PENDING_RETRIES; i++) {
         await new Promise((resolve) => setTimeout(resolve, PENDING_RETRY_MS));
-        operation = await postJson<OperationResponse>('/api/wallet/deposits', body, headers);
+        operation = await postJson<OperationResponse>(url, body, headers);
       }
       return operation;
     },
@@ -60,10 +112,22 @@ export function useDeposit() {
       intent.current = null;
     },
     // Not awaited: the dialog closes right away and the balance refreshes behind it.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: walletKeys.wallet });
-    },
+    onSettled: () => refreshWallet(queryClient),
   });
+}
+
+/** The prefix also refreshes the activity: balance and activity change together. */
+function refreshWallet(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: walletKeys.wallet });
+}
+
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
 }
 
 /** The BFF answers 401 only when the session cannot be renewed: go sign in again, then come back. */

@@ -24,9 +24,10 @@ import { SharedModule } from './shared/infra/shared.module.js';
       useFactory: (config: AppConfig) => (config.redisUrl ? RedisRateLimitStore.fromUrl(config.redisUrl) : new InMemoryRateLimitStore()),
       inject: [AppConfig],
     },
-    // Global guards run in this order: rate limit first, so blocked requests never reach Keycloak.
-    { provide: APP_GUARD, useClass: RateLimitGuard },
+    // Global guards run in this order. Public routes pass the auth guard untouched, so their limit still
+    // applies before any Keycloak call; on private routes the limit can count per user.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
   ],
 })

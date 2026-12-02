@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { KeycloakCleaner, startApp, type TestApp, uniqueEmail } from './support.js';
-
-const PASSWORD = 'Secret123';
+import { expectError, KeycloakCleaner, startApp, type TestApp, walletActions } from './support.js';
 
 let t: TestApp;
 const keycloak = new KeycloakCleaner();
+const { newUser, activeWallet, deposit, balanceOf } = walletActions(() => t, keycloak);
 
 beforeAll(async () => {
   t = await startApp();
@@ -15,49 +14,6 @@ afterAll(async () => {
   await keycloak.cleanup();
   await t?.close();
 });
-
-/** Signs up and in. Returns the user id and an access token. */
-async function newUser(): Promise<{ userId: string; token: string }> {
-  const email = keycloak.track(uniqueEmail());
-  const signUp = await t.request({ method: 'POST', url: '/auth/signup', body: { email, password: PASSWORD, firstName: 'Ana', lastName: 'Souza' } });
-  expect(signUp.status).toBe(201);
-  const signIn = await t.request({ method: 'POST', url: '/auth/signin', body: { email, password: PASSWORD } });
-  expect(signIn.status).toBe(200);
-  return { userId: signUp.body.id, token: signIn.body.accessToken };
-}
-
-/** The wallet is provisioned by the outbox relay, shortly after sign up. */
-async function activeWallet(token: string, timeoutMs = 10_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const res = await t.request({ method: 'GET', url: '/wallet', token });
-    if (res.status === 200 && res.body.status === 'ACTIVE') return res.body;
-    if (Date.now() > deadline) throw new Error(`wallet not active after ${timeoutMs}ms: ${res.status} ${JSON.stringify(res.body)}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-/** `null` sends no Idempotency-Key. */
-function deposit(token: string, amountCents: unknown, idempotencyKey: string | null = randomUUID()) {
-  return t.request({
-    method: 'POST',
-    url: '/wallet/deposits',
-    token,
-    body: { amountCents },
-    headers: idempotencyKey ? { 'idempotency-key': idempotencyKey } : {},
-  });
-}
-
-async function balanceOf(token: string): Promise<string> {
-  const res = await t.request({ method: 'GET', url: '/wallet', token });
-  expect(res.status).toBe(200);
-  return res.body.balanceCents;
-}
-
-function expectError(res: { status: number; body: any }, status: number, code: string) {
-  expect(res.status).toBe(status);
-  expect(res.body).toMatchObject({ statusCode: status, errors: expect.arrayContaining([expect.objectContaining({ code })]) });
-}
 
 describe('wallet provisioning', () => {
   it('sign up gives the user an ACTIVE wallet with zero balance, through the outbox', async () => {

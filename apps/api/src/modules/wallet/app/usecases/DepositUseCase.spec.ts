@@ -6,6 +6,7 @@ import { IdempotencyKeyReusedException, InvalidAmountException, WalletNotActiveE
 import { InMemoryLedger } from '../../infra/ledger/in-memory/InMemoryLedger.js';
 import { DepositRequest, ProvisionWalletRequest } from '../dtos/inputs.js';
 import { LedgerRejectedException, WalletNotFoundException } from '../exceptions/index.js';
+import { OperationSettlement } from '../services/OperationSettlement.js';
 import { DepositUseCase } from './DepositUseCase.js';
 import { ProvisionWalletUseCase } from './ProvisionWalletUseCase.js';
 
@@ -29,7 +30,7 @@ describe('DepositUseCase', () => {
     db = new InMemoryWalletDb();
     ledger = new InMemoryLedger();
     logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    useCase = new DepositUseCase(db, db, db, ledger, clock, logger);
+    useCase = new DepositUseCase(db, db, new OperationSettlement(db, db, ledger, clock, logger), clock);
     await new ProvisionWalletUseCase(db, db, ledger, clock).execute(new ProvisionWalletRequest({ userId }));
     wallet = (await db.findByUserId(userId))!;
   });
@@ -46,7 +47,7 @@ describe('DepositUseCase', () => {
       createdAt: NOW.toISOString(),
     });
     expect(await balance()).toBe(10_050n);
-    expect(storedOperation()).toMatchObject({ id: result.id, status: 'POSTED', ledger_transaction_id: '0', wallet_id: wallet.id.value });
+    expect(storedOperation()).toMatchObject({ id: result.id, status: 'POSTED', ledger_transaction_id: '0', destination_wallet_id: wallet.id.value, source_wallet_id: null });
   });
 
   it('a retry with the same key returns the same operation and moves the money once', async () => {
@@ -121,7 +122,7 @@ describe('DepositUseCase', () => {
     // Simulate the loser: it read "no operation" before the winner committed.
     const loserDb = Object.create(db) as InMemoryWalletDb;
     loserDb.findByIdempotencyKey = vi.fn().mockResolvedValueOnce(null).mockImplementation((...args: [string, string]) => db.findByIdempotencyKey(...args));
-    const loser = new DepositUseCase(db, db, loserDb, ledger, clock, logger);
+    const loser = new DepositUseCase(db, loserDb, new OperationSettlement(db, db, ledger, clock, logger), clock);
 
     const result = await loser.execute(new DepositRequest({ userId, idempotencyKey: 'key-00000001', amountCents: '10000' }));
 

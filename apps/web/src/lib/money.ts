@@ -25,3 +25,12 @@ export function centsFromInput(text: string): string {
 export function inputFromCents(cents: string): string {
   return formatCents(cents).replace(/^-?R\$ /, '');
 }
+
+/**
+ * How much has to come in before `amountCents` can leave a wallet holding `balanceCents`: zero when the balance
+ * covers it. A negative balance adds to it (-80,00 and a 50,00 transfer -> 130,00).
+ */
+export function shortfallCents(balanceCents: string, amountCents: string): string {
+  const missing = BigInt(amountCents) - BigInt(balanceCents);
+  return missing > 0n ? missing.toString() : '0';
+}

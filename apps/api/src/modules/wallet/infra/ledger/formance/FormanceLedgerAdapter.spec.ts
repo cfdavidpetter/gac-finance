@@ -70,13 +70,18 @@ describe('FormanceLedgerAdapter', () => {
       expect(await new FormanceLedgerAdapter(http, config).post(deposit)).toMatchObject({ kind: 'unknown' });
     });
 
-    it('a 400 is a definitive refusal', async () => {
+    it("a 400 is a definitive refusal; Formance's INSUFFICIENT_FUND becomes the port's INSUFFICIENT_FUNDS", async () => {
       const { http } = fakeHttp({ status: 400, body: { errorCode: 'INSUFFICIENT_FUND', errorMessage: 'insufficient funds' } });
       expect(await new FormanceLedgerAdapter(http, config).post(deposit)).toEqual({
         kind: 'rejected',
-        code: 'INSUFFICIENT_FUND',
+        code: 'INSUFFICIENT_FUNDS',
         message: 'insufficient funds',
       });
+    });
+
+    it('other 400 codes pass through unchanged', async () => {
+      const { http } = fakeHttp({ status: 400, body: { errorCode: 'VALIDATION', errorMessage: 'bad posting' } });
+      expect(await new FormanceLedgerAdapter(http, config).post(deposit)).toMatchObject({ kind: 'rejected', code: 'VALIDATION' });
     });
 
     it.each([

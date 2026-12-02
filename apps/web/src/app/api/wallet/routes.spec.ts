@@ -2,8 +2,10 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { envelope, fakeFetch } from '@/test/fake-api';
 import { sessionCookies, TEST_API_URL, tokens, useTestServerEnv } from '@/test/server-env';
+import { GET as getActivity } from './activity/route';
 import { POST as deposit } from './deposits/route';
 import { GET as getWallet } from './route';
+import { POST as transfer } from './transfers/route';
 
 const WEB = 'http://web.test';
 const wallet = { id: 'w1', status: 'ACTIVE', currency: 'BRL', balanceCents: '10050' };
@@ -14,8 +16,8 @@ function get(cookie?: string) {
   return new NextRequest(`${WEB}/api/wallet`, { headers: cookie ? { cookie } : {} });
 }
 
-function post(body: unknown, headers: Record<string, string>) {
-  return new NextRequest(`${WEB}/api/wallet/deposits`, {
+function post(body: unknown, headers: Record<string, string>, path = '/api/wallet/deposits') {
+  return new NextRequest(`${WEB}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -134,5 +136,50 @@ describe('POST /api/wallet/deposits', () => {
     const res = await deposit(post('not json', { cookie: await sessionCookies() }));
     expect(res.status).toBe(400);
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe('POST /api/wallet/transfers', () => {
+  const body = { recipientId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', amountCents: '2500', description: 'Almoço' };
+
+  it('forwards the body and the Idempotency-Key, and relays the answer', async () => {
+    const api = fakeFetch().reply({ status: 201, body: { ...operation, type: 'TRANSFER' } });
+
+    const res = await transfer(post(body, { cookie: await sessionCookies(), 'idempotency-key': 'key-12345678' }, '/api/wallet/transfers'));
+
+    expect(res.status).toBe(201);
+    expect(api.calls[0]).toMatchObject({
+      url: `${TEST_API_URL}/wallet/transfers`,
+      method: 'POST',
+      body,
+      headers: { authorization: 'Bearer access-1', 'idempotency-key': 'key-12345678' },
+    });
+  });
+
+  it('relays a refusal for lack of balance unchanged', async () => {
+    fakeFetch().reply({ status: 422, body: envelope(422, 'INSUFFICIENT_BALANCE') });
+    const res = await transfer(post(body, { cookie: await sessionCookies(), 'idempotency-key': 'key-12345678' }, '/api/wallet/transfers'));
+    expect(res.status).toBe(422);
+    await expect(res.json()).resolves.toMatchObject({ errors: [{ code: 'INSUFFICIENT_BALANCE' }] });
+  });
+
+  it('answers 400 for a body that is not JSON, without calling the API', async () => {
+    const api = fakeFetch();
+    const res = await transfer(post('not json', { cookie: await sessionCookies() }, '/api/wallet/transfers'));
+    expect(res.status).toBe(400);
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe('GET /api/wallet/activity', () => {
+  it('relays the activity using the session', async () => {
+    const items = { items: [{ ...operation, direction: 'IN', counterparty: null, description: null }] };
+    const api = fakeFetch().reply({ status: 200, body: items });
+
+    const res = await getActivity(new NextRequest(`${WEB}/api/wallet/activity`, { headers: { cookie: await sessionCookies() } }));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual(items);
+    expect(api.calls[0]).toMatchObject({ url: `${TEST_API_URL}/wallet/activity`, headers: { authorization: 'Bearer access-1' } });
   });
 });

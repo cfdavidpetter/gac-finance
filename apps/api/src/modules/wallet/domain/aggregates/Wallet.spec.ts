@@ -27,6 +27,15 @@ describe('Wallet', () => {
     expect(() => wallet.assertCanReceive()).not.toThrow();
   });
 
+  it('can send money only while ACTIVE', () => {
+    const wallet = Wallet.open({ userId, now: NOW });
+    expect(() => wallet.assertCanSend()).toThrow(WalletNotActiveException);
+    wallet.activate(LATER);
+    expect(() => wallet.assertCanSend()).not.toThrow();
+    const blocked = Wallet.restore({ id: wallet.id.value, userId, currency: 'BRL', status: 'BLOCKED', createdAt: NOW, updatedAt: NOW, version: 1 });
+    expect(() => blocked.assertCanSend()).toThrow(WalletNotActiveException);
+  });
+
   it('activates only from PROVISIONING', () => {
     const wallet = Wallet.restore({ id: userId, userId, currency: 'BRL', status: 'BLOCKED', createdAt: NOW, updatedAt: NOW, version: 3 });
     expect(() => wallet.activate(LATER)).toThrow(WalletNotActiveException);

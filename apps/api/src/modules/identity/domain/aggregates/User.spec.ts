@@ -22,6 +22,11 @@ describe('User', () => {
     });
   });
 
+  it('is searchable by name, surname and email, without accents or case', () => {
+    const user = User.register({ subject: 'kc-1', email: 'Joao.C@GAC.dev', firstName: 'João', lastName: 'Conceição', now });
+    expect(user.searchText).toBe('joao conceicao joao.c@gac.dev');
+  });
+
   it('register rejects a blank subject', () => {
     expect(() => User.register({ subject: ' ', email: 'ana@gac.dev', firstName: 'Ana', lastName: 'Souza', now })).toThrow(
       InvalidValueException,

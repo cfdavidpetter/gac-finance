@@ -1,10 +1,11 @@
 import { LedgerUnavailableException } from '../../../app/exceptions/index.js';
-import type {
-  LedgerAccountProvisioner,
-  LedgerBalanceReader,
-  LedgerPostResult,
-  LedgerTransactionRequest,
-  LedgerTransactionWriter,
+import {
+  INSUFFICIENT_FUNDS,
+  type LedgerAccountProvisioner,
+  type LedgerBalanceReader,
+  type LedgerPostResult,
+  type LedgerTransactionRequest,
+  type LedgerTransactionWriter,
 } from '../../../app/ports/Ledger.js';
 import type { LedgerAccountRef } from '../../../domain/vo/LedgerAccountRef.js';
 import { type Currency, Money } from '../../../domain/vo/Money.js';
@@ -39,7 +40,7 @@ export class InMemoryLedger implements LedgerAccountProvisioner, LedgerTransacti
     for (const p of transaction.postings) {
       // Only the external funding account may go negative (no overdraft for users yet).
       if (p.from.kind !== 'EXTERNAL_FUNDING' && this.balance(p.from, p.amount.currency) < p.amount.cents) {
-        return { kind: 'rejected', code: 'INSUFFICIENT_FUND', message: 'insufficient funds' };
+        return { kind: 'rejected', code: INSUFFICIENT_FUNDS, message: 'insufficient funds' };
       }
     }
     for (const p of transaction.postings) {
@@ -56,6 +57,11 @@ export class InMemoryLedger implements LedgerAccountProvisioner, LedgerTransacti
   async balanceOf(account: LedgerAccountRef, currency: Currency): Promise<Money> {
     if (this.unavailable) throw new LedgerUnavailableException();
     return Money.of(this.balance(account, currency), currency);
+  }
+
+  /** Sets a balance directly, e.g. a negative one that only a reversal could produce. */
+  setBalance(account: LedgerAccountRef, money: Money): void {
+    this.balances.set(balanceKey(account, money.currency), money.cents);
   }
 
   /** Answers for the next post() calls, in order. */

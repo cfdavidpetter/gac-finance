@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2Icon } from 'lucide-react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormAlert } from '@/components/FormAlert';
@@ -14,14 +15,23 @@ import { centsFromInput, formatCents, inputFromCents } from '@/lib/money';
 import { useDeposit } from '../hooks';
 import { DepositFormSchema, type DepositFormValues } from '../schemas';
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void };
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Prefilled amount, e.g. what is missing for a transfer. */
+  initialAmountCents?: string;
+};
 
-export function DepositDialog({ open, onOpenChange }: Props) {
+export function DepositDialog({ open, onOpenChange, initialAmountCents = '0' }: Props) {
   const deposit = useDeposit();
   const form = useForm<DepositFormValues>({
     resolver: zodResolver(DepositFormSchema),
     defaultValues: { amountCents: '0' },
   });
+
+  useEffect(() => {
+    if (open) form.reset({ amountCents: initialAmountCents });
+  }, [open, initialAmountCents, form]);
   const amountCents = form.watch('amountCents');
   const { errors } = form.formState;
 

@@ -10,9 +10,12 @@ export type LedgerTransactionRequest = {
   metadata: Record<string, string>;
 };
 
+/** Rejection code every adapter uses when the source account does not have enough money. */
+export const INSUFFICIENT_FUNDS = 'INSUFFICIENT_FUNDS';
+
 /**
  * - posted: the ledger has the transaction (now, or from an earlier call with the same reference);
- * - rejected: the ledger refused it and nothing moved;
+ * - rejected: the ledger refused it and nothing moved (`code` is INSUFFICIENT_FUNDS when the money is not there);
  * - unknown: no conclusive answer (timeout, 5xx). The transaction may or may not exist.
  */
 export type LedgerPostResult =

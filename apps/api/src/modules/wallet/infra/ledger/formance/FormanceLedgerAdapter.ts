@@ -2,12 +2,13 @@ import { Logger } from '@nestjs/common';
 import type { LedgerConfig } from '../../../../../shared/infra/config/AppConfig.js';
 import type { HttpClient, HttpResponse } from '../../../../../shared/infra/http/HttpClient.js';
 import { LedgerUnavailableException } from '../../../app/exceptions/index.js';
-import type {
-  LedgerAccountProvisioner,
-  LedgerBalanceReader,
-  LedgerPostResult,
-  LedgerTransactionRequest,
-  LedgerTransactionWriter,
+import {
+  INSUFFICIENT_FUNDS,
+  type LedgerAccountProvisioner,
+  type LedgerBalanceReader,
+  type LedgerPostResult,
+  type LedgerTransactionRequest,
+  type LedgerTransactionWriter,
 } from '../../../app/ports/Ledger.js';
 import type { LedgerAccountRef } from '../../../domain/vo/LedgerAccountRef.js';
 import { type Currency, Money } from '../../../domain/vo/Money.js';
@@ -71,7 +72,8 @@ export class FormanceLedgerAdapter implements LedgerAccountProvisioner, LedgerTr
     // Same reference already posted (a retry, or a concurrent request): the money moved exactly once.
     if (res.status === 409 && res.body?.errorCode === 'CONFLICT') return this.findByReference(transaction.reference);
     if (res.status === 400) {
-      return { kind: 'rejected', code: res.body?.errorCode ?? 'UNKNOWN', message: res.body?.errorMessage ?? 'rejected by the ledger' };
+      const code = res.body?.errorCode === 'INSUFFICIENT_FUND' ? INSUFFICIENT_FUNDS : (res.body?.errorCode ?? 'UNKNOWN');
+      return { kind: 'rejected', code, message: res.body?.errorMessage ?? 'rejected by the ledger' };
     }
     // 5xx, unknown ledger (configuration), or an unexpected body: nothing proves the transaction does not exist.
     return { kind: 'unknown', reason: `HTTP ${res.status} ${res.body?.errorCode ?? ''}`.trim() };

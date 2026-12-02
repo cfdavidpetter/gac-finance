@@ -8,6 +8,7 @@ import type { IdentityProvider } from '../app/ports/IdentityProvider.js';
 import { IDENTITY_PROVIDER, USER_REPOSITORY } from '../app/tokens.js';
 import { GetMeUseCase } from '../app/usecases/GetMeUseCase.js';
 import { RefreshSessionUseCase } from '../app/usecases/RefreshSessionUseCase.js';
+import { SearchUsersUseCase } from '../app/usecases/SearchUsersUseCase.js';
 import { SignInUseCase } from '../app/usecases/SignInUseCase.js';
 import { SignOutUseCase } from '../app/usecases/SignOutUseCase.js';
 import { SignUpUseCase } from '../app/usecases/SignUpUseCase.js';
@@ -16,12 +17,13 @@ import type { UserRepository } from '../domain/repositories/UserRepository.js';
 import { UserAuthResolver } from './auth/UserAuthResolver.js';
 import { AuthController } from './controllers/AuthController.js';
 import { MeController } from './controllers/MeController.js';
+import { UsersController } from './controllers/UsersController.js';
 import { KyselyUserRepository } from './database/KyselyUserRepository.js';
 import { KeycloakAdminClient } from './keycloak/KeycloakAdminClient.js';
 import { KeycloakIdentityProvider } from './keycloak/KeycloakIdentityProvider.js';
 
 @Module({
-  controllers: [AuthController, MeController],
+  controllers: [AuthController, MeController, UsersController],
   providers: [
     KyselyUserRepository,
     { provide: USER_REPOSITORY, useExisting: KyselyUserRepository },
@@ -46,6 +48,7 @@ import { KeycloakIdentityProvider } from './keycloak/KeycloakIdentityProvider.js
     },
     { provide: SignOutUseCase, useFactory: (identity: IdentityProvider) => new SignOutUseCase(identity), inject: [IDENTITY_PROVIDER] },
     { provide: GetMeUseCase, useFactory: (users: UserRepository) => new GetMeUseCase(users), inject: [USER_REPOSITORY] },
+    { provide: SearchUsersUseCase, useFactory: (users: UserRepository) => new SearchUsersUseCase(users), inject: [USER_REPOSITORY] },
   ],
   exports: [AUTH_USER_RESOLVER],
 })

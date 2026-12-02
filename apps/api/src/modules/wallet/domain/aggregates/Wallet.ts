@@ -69,6 +69,10 @@ export class Wallet extends AggregateRoot<WalletProps> {
     if (this.props.status !== 'ACTIVE') throw new WalletNotActiveException();
   }
 
+  assertCanSend(): void {
+    if (this.props.status !== 'ACTIVE') throw new WalletNotActiveException();
+  }
+
   get ledgerAccount(): LedgerAccountRef {
     return LedgerAccountRef.userWallet(this.id.value);
   }
