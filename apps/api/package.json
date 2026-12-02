@@ -16,7 +16,8 @@
     "test": "vitest run --project unit",
     "test:e2e": "vitest run --project e2e",
     "db:migrate": "prisma migrate deploy",
-    "db:migration:new": "node scripts/new-migration.mjs"
+    "db:migration:new": "node scripts/new-migration.mjs",
+    "db:seed": "node scripts/seed.ts"
   },
   "dependencies": {
     "@gac/contracts": "workspace:*",
@@ -35,6 +36,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
     "@nestjs/testing": "^12.6.3",
     "@swc/cli": "^0.8.2",
     "@swc/core": "^1.16.22",

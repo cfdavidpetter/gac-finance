@@ -20,6 +20,15 @@ make up
 
 A API aplica as migrations ao subir.
 
+Para ter dados de exemplo (pessoas aleatórias com depósitos e transferências entre si, senha `Senha123`):
+
+```bash
+make seed        # 10 pessoas
+make seed n=30
+```
+
+Cada execução cria pessoas novas. A última de cada leva fica sem saldo.
+
 Para desenvolver com hot reload (Node 22 e pnpm), suba só a infra e rode API e web fora do Docker:
 
 ```bash
@@ -68,7 +77,7 @@ e atualize `apps/api/src/shared/infra/database/types.ts`.
 
 ## Infra
 
-`make up`, `make infra`, `make down`, `make logs s=api`, `make psql`, `make smoke`.
+`make up`, `make infra`, `make seed`, `make down`, `make logs s=api`, `make psql`, `make smoke`.
 
 O script de init do Postgres e o realm do Keycloak só são aplicados com o volume vazio. Se mudar algum deles, rode `make reset && make up` (apaga os dados).
 

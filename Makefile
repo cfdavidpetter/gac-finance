@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: help env up infra ledger-init down reset logs ps psql smoke
+.PHONY: help env up infra ledger-init down reset logs ps psql smoke seed
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -45,6 +45,14 @@ ps: ## Container status
 psql: ## Open psql on the API database
 	@set -a; source .env; set +a; \
 	$(COMPOSE) exec -e PGPASSWORD="$$APP_DB_PASSWORD" postgres psql -U "$$APP_DB_USER" -d "$$APP_DB_NAME"
+
+seed: ## Create new random people, deposits and transfers through the API (e.g. make seed n=30)
+	@set -a; source .env; set +a; \
+	major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }; \
+	nvm_sh="$${NVM_DIR:-$$HOME/.nvm}/nvm.sh"; \
+	if (( $$(major) < 22 )) && [[ -s "$$nvm_sh" ]]; then source "$$nvm_sh" && nvm use --silent >/dev/null; fi; \
+	if (( $$(major) < 22 )); then echo "Node 22 or newer is needed (found $$(node -v 2>/dev/null || echo none)). Run: nvm install"; exit 1; fi; \
+	cd apps/api && node scripts/seed.ts $(n)
 
 smoke: ## End-to-end check of Postgres, Keycloak and Ledger
 	@./infra/scripts/smoke.sh
