@@ -1,4 +1,4 @@
-import { LedgerUnavailableException } from '../../../app/exceptions/index.js';
+import { LedgerUnavailableException } from '../../src/modules/wallet/app/exceptions/index.js';
 import {
   INSUFFICIENT_FUNDS,
   type LedgerAccountProvisioner,
@@ -8,9 +8,9 @@ import {
   type LedgerRevertRequest,
   type LedgerTransactionRequest,
   type LedgerTransactionWriter,
-} from '../../../app/ports/Ledger.js';
-import type { LedgerAccountRef } from '../../../domain/vo/LedgerAccountRef.js';
-import { type Currency, Money } from '../../../domain/vo/Money.js';
+} from '../../src/modules/wallet/app/ports/Ledger.js';
+import type { LedgerAccountRef } from '../../src/modules/wallet/domain/vo/LedgerAccountRef.js';
+import { type Currency, Money } from '../../src/modules/wallet/domain/vo/Money.js';
 
 /** A scripted answer for the next post() or revert(). `apply-then-unknown` applies and then answers as if it timed out. */
 export type ScriptedPost = LedgerPostResult | 'apply-then-unknown';

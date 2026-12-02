@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { envelope, fakeFetch } from '../test/fake-api';
-import { ApiError, getJson, postJson } from './http';
+import { ApiError, getFile, getJson, postJson } from './http';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -43,5 +43,32 @@ describe('getJson', () => {
     await expect(getJson('/api/wallet')).resolves.toEqual({ id: 'w1' });
     expect(api.calls[0]).toMatchObject({ url: '/api/wallet', method: 'GET' });
     await expect(getJson('/api/wallet')).rejects.toMatchObject({ status: 404, code: 'WALLET_NOT_FOUND' });
+  });
+});
+
+describe('getFile', () => {
+  it('answers the bytes with the name of the content-disposition', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('﻿Data;Tipo\r\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="extrato-a.csv"' } })),
+    );
+    const file = await getFile('/api/x', 'fallback.csv');
+    expect(file.name).toBe('extrato-a.csv');
+    expect([...new Uint8Array(await file.blob.arrayBuffer()).subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+
+  it('without a file name, uses the fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('x', { status: 200 })));
+    await expect(getFile('/api/x', 'fallback.csv')).resolves.toMatchObject({ name: 'fallback.csv' });
+  });
+
+  it('throws ApiError with the code and trace id of the envelope', async () => {
+    fakeFetch().reply({ status: 503, body: envelope(503, 'API_UNAVAILABLE', 'down') });
+    await expect(getFile('/api/x', 'f.csv')).rejects.toMatchObject({ status: 503, code: 'API_UNAVAILABLE', traceId: 'trace-1' });
+  });
+
+  it('throws ApiError with status 0 on network failure', async () => {
+    fakeFetch().reply(new TypeError('Failed to fetch'));
+    await expect(getFile('/api/x', 'f.csv')).rejects.toMatchObject({ status: 0 });
   });
 });

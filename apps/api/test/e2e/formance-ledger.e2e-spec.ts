@@ -1,5 +1,5 @@
 import { FormanceLedgerAdapter } from '../../src/modules/wallet/infra/ledger/formance/FormanceLedgerAdapter.js';
-import { describeLedgerContract } from '../../src/modules/wallet/infra/ledger/ledger.contract.js';
+import { describeLedgerContract } from '../contracts/ledger.contract.js';
 import { AppConfig } from '../../src/shared/infra/config/AppConfig.js';
 import { FetchHttpClient } from '../../src/shared/infra/http/HttpClient.js';
 import { Metrics } from '../../src/shared/infra/observability/Metrics.js';

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { InMemoryWalletDb } from '../../../../../test/fakes/wallet-db.js';
 import type { Wallet } from '../../domain/aggregates/Wallet.js';
 import { IdempotencyKeyReusedException, InvalidAmountException, WalletNotActiveException } from '../../domain/exceptions/index.js';
-import { InMemoryLedger } from '../../infra/ledger/in-memory/InMemoryLedger.js';
+import { InMemoryLedger } from '../../../../../test/fakes/ledger.js';
 import { DepositRequest, ProvisionWalletRequest } from '../dtos/inputs.js';
 import { LedgerRejectedException, WalletNotFoundException } from '../exceptions/index.js';
 import { OperationSettlement } from '../services/OperationSettlement.js';

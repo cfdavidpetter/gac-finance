@@ -4,8 +4,8 @@ import { StatementPeriod } from '../../domain/vo/StatementPeriod.js';
 import type { WalletRepository } from '../../domain/repositories/WalletRepository.js';
 import type { ExportStatementRequest } from '../dtos/inputs.js';
 import { WalletNotFoundException } from '../exceptions/index.js';
+import { StatementCsv } from '../exporters/StatementCsv.js';
 import { toActivityItem } from '../mappers/responses.js';
-import { StatementCsv } from '../mappers/StatementCsv.js';
 import type { ActivityReader } from '../ports/ActivityReader.js';
 
 export type StatementFile = { filename: string; content: string };

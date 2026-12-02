@@ -23,7 +23,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Day } from '@/lib/dates';
-import { ApiError, getJson, postJson } from '@/lib/http';
+import { ApiError, getFile, getJson, postJson } from '@/lib/http';
 
 export const walletKeys = {
   wallet: ['wallet'] as const,
@@ -90,18 +90,8 @@ export function useStatement(period: { from: Day; to: Day } | null) {
 export function useStatementExport() {
   return useMutation<void, ApiError, { from: Day; to: Day }>({
     mutationFn: async ({ from, to }) => {
-      let response: Response;
-      try {
-        response = await fetch(`/api/wallet/statement/export?${new URLSearchParams({ from, to })}`);
-      } catch {
-        throw new ApiError(0, undefined, 'network error');
-      }
-      if (!response.ok) {
-        const envelope = await response.json().catch(() => null);
-        throw new ApiError(response.status, envelope?.errors?.[0]?.code, envelope?.errors?.[0]?.message ?? response.statusText);
-      }
-      const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `extrato-${from}-a-${to}.csv`;
-      saveFile(await response.blob(), name);
+      const file = await getFile(`/api/wallet/statement/export?${new URLSearchParams({ from, to })}`, `extrato-${from}-a-${to}.csv`);
+      saveFile(file.blob, file.name);
     },
   });
 }

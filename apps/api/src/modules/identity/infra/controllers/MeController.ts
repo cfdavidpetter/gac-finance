@@ -7,10 +7,10 @@ import { GetMeUseCase } from '../../app/usecases/GetMeUseCase.js';
 
 @Controller('me')
 export class MeController {
-  constructor(private readonly getMe: GetMeUseCase) {}
+  constructor(private readonly getMeUseCase: GetMeUseCase) {}
 
   @Get()
-  me(@CurrentUser() user: AuthUser): Promise<UserResponse> {
-    return this.getMe.execute(new GetMeRequest({ userId: user.id }));
+  getMe(@CurrentUser() user: AuthUser): Promise<UserResponse> {
+    return this.getMeUseCase.execute(new GetMeRequest({ userId: user.id }));
   }
 }

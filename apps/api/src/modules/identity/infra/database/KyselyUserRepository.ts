@@ -7,7 +7,7 @@ import { KYSELY } from '../../../../shared/infra/database/tokens.js';
 import { isUniqueViolation } from '../../../../shared/infra/database/isUniqueViolation.js';
 import type { DB } from '../../../../shared/infra/database/types.js';
 import type { User } from '../../domain/aggregates/User.js';
-import { EmailAlreadyRegisteredException } from '../../domain/exceptions/EmailAlreadyRegisteredException.js';
+import { EmailAlreadyRegisteredException } from '../../domain/exceptions/index.js';
 import type { UserRepository } from '../../domain/repositories/UserRepository.js';
 import type { SearchQuery } from '../../domain/vo/SearchQuery.js';
 import { UserPersistenceMapper } from './UserPersistenceMapper.js';

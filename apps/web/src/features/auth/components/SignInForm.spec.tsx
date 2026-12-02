@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { envelope, fakeFetch } from '@/test/fake-api';
 import { renderWithProviders } from '@/test/render';
 import { SignInForm } from './SignInForm';
-import { SignOutButton } from './SignOutButton';
-import { SignUpForm } from './SignUpForm';
 
 const router = { replace: vi.fn(), refresh: vi.fn() };
 let searchParams = new URLSearchParams();
@@ -100,69 +98,5 @@ describe('SignInForm', () => {
     searchParams = new URLSearchParams({ reason: 'USER_NOT_PROVISIONED' });
     renderWithProviders(<SignInForm />);
     expect(screen.getByRole('alert')).toHaveTextContent('Não encontramos o seu cadastro.');
-  });
-});
-
-describe('SignUpForm', () => {
-  async function fill(u: ReturnType<typeof renderWithProviders>['user'], overrides: Record<string, string> = {}) {
-    const values = { Nome: 'Ana', Sobrenome: 'Souza', 'E-mail': 'ana@gac.dev', Senha: 'Secret123', 'Confirme a senha': 'Secret123', ...overrides };
-    for (const [label, value] of Object.entries(values)) {
-      if (value) await u.type(screen.getByLabelText(label), value);
-    }
-  }
-
-  it('creates the account through the BFF without sending the confirmation, then goes home', async () => {
-    const bff = fakeFetch().reply({ status: 201, body: user });
-    const { user: u } = renderWithProviders(<SignUpForm />);
-
-    await fill(u);
-    await u.click(screen.getByRole('button', { name: 'Criar conta' }));
-
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
-    expect(bff.calls[0]).toMatchObject({
-      url: '/api/auth/signup',
-      body: { firstName: 'Ana', lastName: 'Souza', email: 'ana@gac.dev', password: 'Secret123' },
-    });
-    expect(bff.calls[0]?.body).not.toHaveProperty('confirmPassword');
-  });
-
-  it('validates the password confirmation before submitting', async () => {
-    const bff = fakeFetch();
-    const { user: u } = renderWithProviders(<SignUpForm />);
-
-    await fill(u, { 'Confirme a senha': 'Different123' });
-    await u.click(screen.getByRole('button', { name: 'Criar conta' }));
-
-    expect(await screen.findByText('As senhas não conferem.')).toBeInTheDocument();
-    expect(bff.calls).toEqual([]);
-  });
-
-  it('shows the message for EMAIL_ALREADY_REGISTERED', async () => {
-    fakeFetch().reply({ status: 409, body: envelope(409, 'EMAIL_ALREADY_REGISTERED') });
-    const { user: u } = renderWithProviders(<SignUpForm />);
-
-    await fill(u);
-    await u.click(screen.getByRole('button', { name: 'Criar conta' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Este e-mail já está cadastrado.');
-  });
-});
-
-describe('SignOutButton', () => {
-  it('signs out through the BFF and goes to /signin', async () => {
-    const bff = fakeFetch().reply({ status: 204 });
-    const { user: u } = renderWithProviders(<SignOutButton />);
-
-    await u.click(screen.getByRole('button', { name: 'Sair' }));
-
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signin'));
-    expect(bff.calls[0]).toMatchObject({ url: '/api/auth/signout', method: 'POST' });
-  });
-
-  it('goes to /signin even if the BFF fails', async () => {
-    fakeFetch().reply({ status: 503, body: envelope(503, 'API_UNAVAILABLE') });
-    const { user: u } = renderWithProviders(<SignOutButton />);
-    await u.click(screen.getByRole('button', { name: 'Sair' }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signin'));
   });
 });

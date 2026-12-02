@@ -9,7 +9,7 @@ import {
   WalletNotActiveException,
 } from '../../domain/exceptions/index.js';
 import { Money } from '../../domain/vo/Money.js';
-import { InMemoryLedger } from '../../infra/ledger/in-memory/InMemoryLedger.js';
+import { InMemoryLedger } from '../../../../../test/fakes/ledger.js';
 import { ProvisionWalletRequest, TransferRequest } from '../dtos/inputs.js';
 import { LedgerRejectedException, RecipientNotFoundException, WalletNotFoundException } from '../exceptions/index.js';
 import { INSUFFICIENT_FUNDS } from '../ports/Ledger.js';

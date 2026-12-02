@@ -1,3 +1,4 @@
+import type { KeysetPosition } from '../../../../shared/app/pagination/KeysetCursor.js';
 import type { OperationStatus, OperationType } from '../../domain/aggregates/Operation.js';
 
 /** An operation that touched a wallet, with the names of who owns each side. */
@@ -27,7 +28,7 @@ export type ActivityQuery = {
   /** Only operations created in [startsAt, endsBefore). */
   period?: { startsAt: Date; endsBefore: Date };
   /** Only what comes after this operation in the newest-first order (the next page). */
-  after?: { createdAt: Date; id: string };
+  after?: KeysetPosition;
   limit: number;
 };
 

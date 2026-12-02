@@ -38,6 +38,7 @@ import { KyselyOperationRepository } from './database/KyselyOperationRepository.
 import { KyselyWalletStats } from './database/KyselyWalletStats.js';
 import { KyselyWalletRepository } from './database/KyselyWalletRepository.js';
 import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.js';
+import { WalletMetrics } from './observability/WalletMetrics.js';
 
 @Module({
   controllers: [WalletController, AdminOperationsController],
@@ -89,6 +90,11 @@ import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.j
         new ExportStatementUseCase(wallets, activity, clock), [WALLET_REPOSITORY, ACTIVITY_READER, CLOCK]),
     instrumentedUseCase(ListActivityUseCase, (wallets: WalletRepository, activity: ActivityReader) => new ListActivityUseCase(wallets, activity), [WALLET_REPOSITORY, ACTIVITY_READER]),
     {
+      provide: WalletMetrics,
+      useFactory: (metrics: Metrics, stats: KyselyWalletStats, clock: Clock) => new WalletMetrics(metrics, stats, clock),
+      inject: [Metrics, KyselyWalletStats, CLOCK],
+    },
+    {
       provide: UserRegisteredHandler,
       useFactory: (provision: ProvisionWalletUseCase) => new UserRegisteredHandler(provision),
       inject: [ProvisionWalletUseCase],
@@ -102,28 +108,11 @@ export class WalletModule implements OnModuleInit {
     @Inject(KyselyWalletRepository) private readonly wallets: KyselyWalletRepository,
     @Inject(KyselyOperationRepository) private readonly operations: KyselyOperationRepository,
     @Inject(UserRegisteredHandler) private readonly userRegistered: UserRegisteredHandler,
-    private readonly metrics: Metrics,
-    private readonly stats: KyselyWalletStats,
-    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(Wallet, this.wallets);
     this.registry.register(Operation, this.operations);
     this.handlers.register(this.userRegistered);
-    this.registerMetrics();
-  }
-
-  private registerMetrics(): void {
-    const labels = ['type', 'status'] as const;
-    this.metrics.gauge('wallet_operations', 'Operations ever recorded, by type and status', labels, async (set) => {
-      for (const t of await this.stats.operationTotals()) set({ type: t.type, status: t.status }, t.count);
-    });
-    this.metrics.gauge('wallet_operations_amount_cents', 'Sum of the amounts, by type and status', labels, async (set) => {
-      for (const t of await this.stats.operationTotals()) set({ type: t.type, status: t.status }, t.amountCents);
-    });
-    this.metrics.gauge('wallet_operations_stuck_pending', 'Operations PENDING for more than a minute', [], async (set) =>
-      set({}, await this.stats.stuckPending(new Date(this.clock.now().getTime() - 60_000))),
-    );
   }
 }

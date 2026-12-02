@@ -150,7 +150,7 @@ describe('StatementView', () => {
     await user.click(await screen.findByRole('button', { name: 'Exportar CSV' }));
 
     await waitFor(() => expect(click).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith('/api/wallet/statement/export?from=2026-11-03&to=2026-12-02');
+    expect(fetchMock).toHaveBeenCalledWith('/api/wallet/statement/export?from=2026-11-03&to=2026-12-02', { method: 'GET' });
     expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('extrato-2026-11-03-a-2026-12-02.csv');
     expect(createObjectURL).toHaveBeenCalled();
     click.mockRestore();

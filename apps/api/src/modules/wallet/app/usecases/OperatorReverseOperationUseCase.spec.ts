@@ -8,7 +8,7 @@ import {
   OperationAlreadyReversedException,
   OperationNotReversibleException,
 } from '../../domain/exceptions/index.js';
-import { InMemoryLedger } from '../../infra/ledger/in-memory/InMemoryLedger.js';
+import { InMemoryLedger } from '../../../../../test/fakes/ledger.js';
 import {
   DepositRequest,
   OperatorReverseOperationRequest,

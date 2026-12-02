@@ -1,6 +1,6 @@
 import { InvalidValueException } from '@gac/core';
 import { ReversalLimits } from '@gac/contracts';
-import type { Operation } from '../aggregates/Operation.js';
+import type { Operation, OperationStatus, OperationType } from '../aggregates/Operation.js';
 import type { Wallet } from '../aggregates/Wallet.js';
 import { OperationNotReversibleException, ReversalNotCoveredException } from '../exceptions/index.js';
 import type { Money } from '../vo/Money.js';
@@ -26,10 +26,27 @@ export type ReversalRequester =
     }
   | { by: 'OPERATOR'; userId: string; reason: string };
 
+type ReversalCandidate = { type: OperationType; status: OperationStatus };
+
+/** Why it cannot be given back at all, or null. */
+function whyNotReversible(original: ReversalCandidate): string | null {
+  if (original.type === 'REVERSAL') return 'a reversal is final';
+  if (original.status !== 'POSTED') return `it is ${original.status}, no money moved`;
+  return null;
+}
+
 export const ReversalPolicy = {
-  assertReversible(original: Operation): void {
-    if (original.type === 'REVERSAL') throw new OperationNotReversibleException('a reversal is final');
-    if (original.status !== 'POSTED') throw new OperationNotReversibleException(`it is ${original.status}, no money moved`);
+  assertReversible(original: ReversalCandidate): void {
+    const reason = whyNotReversible(original);
+    if (reason) throw new OperationNotReversibleException(reason);
+  },
+
+  /**
+   * Whether to offer the owner a reversal: they made it, it can be given back and nothing is giving it back yet.
+   * Whether the money is still there is only known when they ask.
+   */
+  isOfferedTo(userId: string, original: ReversalCandidate & { initiatedBy: string; hasActiveReversal: boolean }): boolean {
+    return original.initiatedBy === userId && !original.hasActiveReversal && whyNotReversible(original) === null;
   },
 
   /** Answers the reason to record, null when there is none. */

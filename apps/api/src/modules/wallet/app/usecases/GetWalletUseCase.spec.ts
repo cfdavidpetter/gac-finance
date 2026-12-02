@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryWalletDb } from '../../../../../test/fakes/wallet-db.js';
 import { LedgerAccountRef } from '../../domain/vo/LedgerAccountRef.js';
 import { Money } from '../../domain/vo/Money.js';
-import { InMemoryLedger } from '../../infra/ledger/in-memory/InMemoryLedger.js';
+import { InMemoryLedger } from '../../../../../test/fakes/ledger.js';
 import { GetWalletRequest, ProvisionWalletRequest } from '../dtos/inputs.js';
 import { LedgerUnavailableException, WalletNotFoundException } from '../exceptions/index.js';
 import { GetWalletUseCase } from './GetWalletUseCase.js';

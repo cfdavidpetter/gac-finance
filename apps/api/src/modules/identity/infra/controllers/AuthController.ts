@@ -13,7 +13,7 @@ export class AuthController {
   constructor(
     private readonly signUpUseCase: SignUpUseCase,
     private readonly signInUseCase: SignInUseCase,
-    private readonly refreshUseCase: RefreshSessionUseCase,
+    private readonly refreshSessionUseCase: RefreshSessionUseCase,
     private readonly signOutUseCase: SignOutUseCase,
   ) {}
 
@@ -37,8 +37,8 @@ export class AuthController {
   @RateLimit('refresh')
   @Post('refresh')
   @HttpCode(200)
-  refresh(@Body() body: unknown): Promise<TokenSetResponse> {
-    return this.refreshUseCase.execute(new RefreshSessionRequest(body));
+  refreshSession(@Body() body: unknown): Promise<TokenSetResponse> {
+    return this.refreshSessionUseCase.execute(new RefreshSessionRequest(body));
   }
 
   /** Authenticated: only a signed-in caller can end a session. */

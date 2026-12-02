@@ -1,7 +1,7 @@
 import type { Clock, Logger, UnitOfWork, UseCase } from '@gac/core';
 import type { UserResponse } from '@gac/contracts';
 import { User } from '../../domain/aggregates/User.js';
-import { EmailAlreadyRegisteredException } from '../../domain/exceptions/EmailAlreadyRegisteredException.js';
+import { EmailAlreadyRegisteredException } from '../../domain/exceptions/index.js';
 import type { UserRepository } from '../../domain/repositories/UserRepository.js';
 import type { SignUpProps, SignUpRequest } from '../dtos/inputs.js';
 import { toUserResponse } from '../mappers/responses.js';

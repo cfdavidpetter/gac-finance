@@ -27,22 +27,34 @@ export function postJson<T>(url: string, body?: unknown, headers: Record<string,
   });
 }
 
+/** A file served by the BFF, with the name its content-disposition gives (or `fallbackName`). */
+export async function getFile(url: string, fallbackName: string): Promise<{ blob: Blob; name: string }> {
+  const response = await send(url, { method: 'GET' });
+  if (!response.ok) throw errorOf(response, safeJson(await response.text()));
+  const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
+  return { blob: await response.blob(), name };
+}
+
 async function request<T>(url: string, init: RequestInit): Promise<T> {
-  let response: Response;
+  const response = await send(url, init);
+  const text = await response.text();
+  const data = text ? safeJson(text) : undefined;
+  if (!response.ok) throw errorOf(response, data);
+  return data as T;
+}
+
+async function send(url: string, init: RequestInit): Promise<Response> {
   try {
-    response = await fetch(url, init);
+    return await fetch(url, init);
   } catch {
     throw new ApiError(0, undefined, 'network error');
   }
+}
 
-  const text = await response.text();
-  const data = text ? safeJson(text) : undefined;
-  if (!response.ok) {
-    const envelope = data as Partial<ErrorResponse> | undefined;
-    const first = envelope?.errors?.[0];
-    throw new ApiError(response.status, first?.code, first?.message ?? response.statusText, envelope?.traceId);
-  }
-  return data as T;
+function errorOf(response: Response, data: unknown): ApiError {
+  const envelope = data as Partial<ErrorResponse> | undefined;
+  const first = envelope?.errors?.[0];
+  return new ApiError(response.status, first?.code, first?.message ?? response.statusText, envelope?.traceId);
 }
 
 function safeJson(text: string): unknown {

@@ -10,7 +10,7 @@ import {
   ReversalNotCoveredException,
   WalletNotActiveException,
 } from '../../domain/exceptions/index.js';
-import { InMemoryLedger } from '../../infra/ledger/in-memory/InMemoryLedger.js';
+import { InMemoryLedger } from '../../../../../test/fakes/ledger.js';
 import { DepositRequest, ProvisionWalletRequest, ReverseOperationRequest, TransferRequest } from '../dtos/inputs.js';
 import { OperationNotFoundException } from '../exceptions/index.js';
 import { INSUFFICIENT_FUNDS } from '../ports/Ledger.js';

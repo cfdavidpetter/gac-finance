@@ -23,6 +23,23 @@ export function clientIpOf(request: Request): string | undefined {
   return first || undefined;
 }
 
+/** `?a=...&b=...` with only the allowed names that have a value, or nothing: the API never sees anything else. */
+export function forwardedQuery(request: NextRequest, names: string[]): string {
+  const query = new URLSearchParams();
+  for (const name of names) {
+    const value = request.nextUrl.searchParams.get(name);
+    if (value) query.set(name, value);
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
+}
+
+/** The browser's Idempotency-Key, unchanged, for the API to deduplicate retries. */
+export function idempotencyHeader(request: Request): Record<string, string> {
+  const key = request.headers.get('idempotency-key');
+  return key ? { 'idempotency-key': key } : {};
+}
+
 export function json(body: unknown, status: number): NextResponse {
   return NextResponse.json(body, { status, headers: { 'cache-control': 'no-store' } });
 }

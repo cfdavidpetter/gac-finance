@@ -1,7 +1,7 @@
 import { BadRequestException, type Entity, type Logger, type UnitOfWork, type UnitOfWorkScope } from '@gac/core';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { User } from '../../domain/aggregates/User.js';
-import { EmailAlreadyRegisteredException } from '../../domain/exceptions/EmailAlreadyRegisteredException.js';
+import { EmailAlreadyRegisteredException } from '../../domain/exceptions/index.js';
 import type { UserRepository } from '../../domain/repositories/UserRepository.js';
 import { SignUpRequest } from '../dtos/inputs.js';
 import { PasswordRejectedException } from '../exceptions/index.js';

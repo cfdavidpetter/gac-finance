@@ -2,9 +2,9 @@ import { InvalidValueException } from '@gac/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryWalletDb } from '../../../../../test/fakes/wallet-db.js';
 import { Wallet } from '../../domain/aggregates/Wallet.js';
-import { StatementRequest } from '../dtos/inputs.js';
+import { GetStatementRequest } from '../dtos/inputs.js';
 import { WalletNotFoundException } from '../exceptions/index.js';
-import { ActivityCursor } from '../pagination/ActivityCursor.js';
+import { KeysetCursor } from '../../../../shared/app/pagination/KeysetCursor.js';
 import type { ActivityEntry } from '../ports/ActivityReader.js';
 import { GetStatementUseCase } from './GetStatementUseCase.js';
 
@@ -33,7 +33,7 @@ describe('GetStatementUseCase', () => {
   let wallet: Wallet;
   const reader = { list: vi.fn(), totals: vi.fn() };
   const statement = (input: { from?: string; to?: string; cursor?: string } = {}) =>
-    new GetStatementUseCase(db, reader, { now: () => NOW }).execute(new StatementRequest({ userId, ...input }));
+    new GetStatementUseCase(db, reader, { now: () => NOW }).execute(new GetStatementRequest({ userId, ...input }));
 
   beforeEach(async () => {
     db = new InMemoryWalletDb();
@@ -71,7 +71,7 @@ describe('GetStatementUseCase', () => {
 
     expect(result.items).toHaveLength(20);
     expect(result.items[0]).toMatchObject({ type: 'DEPOSIT', direction: 'IN', reversible: true });
-    expect(ActivityCursor.decode(result.nextCursor!)).toEqual({ createdAt: all[19]!.createdAt, id: all[19]!.id });
+    expect(KeysetCursor.decode(result.nextCursor!)).toEqual({ createdAt: all[19]!.createdAt, id: all[19]!.id });
   });
 
   it('exactly a page: no next one', async () => {
@@ -81,7 +81,7 @@ describe('GetStatementUseCase', () => {
 
   it('with a cursor, asks for what comes after it', async () => {
     const after = { createdAt: new Date('2026-11-20T10:00:00Z'), id: '5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e' };
-    await statement({ cursor: ActivityCursor.encode(after) });
+    await statement({ cursor: KeysetCursor.encode(after) });
     expect(reader.list).toHaveBeenCalledWith(expect.objectContaining({ after }));
   });
 
@@ -97,6 +97,6 @@ describe('GetStatementUseCase', () => {
 
   it('answers WALLET_NOT_FOUND while the wallet does not exist', async () => {
     const other = new GetStatementUseCase(new InMemoryWalletDb(), reader, { now: () => NOW });
-    await expect(other.execute(new StatementRequest({ userId }))).rejects.toBeInstanceOf(WalletNotFoundException);
+    await expect(other.execute(new GetStatementRequest({ userId }))).rejects.toBeInstanceOf(WalletNotFoundException);
   });
 });

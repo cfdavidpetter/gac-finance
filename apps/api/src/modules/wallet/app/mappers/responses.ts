@@ -1,6 +1,7 @@
 import type { ActivityItem, OperationResponse, WalletResponse } from '@gac/contracts';
 import type { Operation } from '../../domain/aggregates/Operation.js';
 import type { Wallet } from '../../domain/aggregates/Wallet.js';
+import { ReversalPolicy } from '../../domain/services/ReversalPolicy.js';
 import type { Money } from '../../domain/vo/Money.js';
 import type { ActivityEntry } from '../ports/ActivityReader.js';
 
@@ -40,7 +41,7 @@ export function toActivityItem(entry: ActivityEntry, owner: { walletId: string; 
     counterparty: entry.type !== 'DEPOSIT' && counterpartyName ? { name: counterpartyName } : null,
     description: entry.description,
     reversed: entry.reversalStatus === 'POSTED',
-    reversible: entry.type !== 'REVERSAL' && entry.status === 'POSTED' && entry.initiatedBy === userId && entry.reversalStatus === null,
+    reversible: ReversalPolicy.isOfferedTo(userId, { ...entry, hasActiveReversal: entry.reversalStatus !== null }),
     createdAt: entry.createdAt.toISOString(),
   };
 }

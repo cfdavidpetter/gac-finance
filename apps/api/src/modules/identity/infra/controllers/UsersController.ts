@@ -8,12 +8,12 @@ import { SearchUsersUseCase } from '../../app/usecases/SearchUsersUseCase.js';
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly searchUsers: SearchUsersUseCase) {}
+  constructor(private readonly searchUsersUseCase: SearchUsersUseCase) {}
 
   /** Limited per user, so the search cannot be scripted to list everyone. */
   @RateLimit('userSearch', { per: 'user' })
   @Get('search')
-  search(@CurrentUser() user: AuthUser, @Query('q') query: unknown): Promise<UserSearchResponse> {
-    return this.searchUsers.execute(new SearchUsersRequest({ userId: user.id, query }));
+  searchUsers(@CurrentUser() user: AuthUser, @Query('q') query: unknown): Promise<UserSearchResponse> {
+    return this.searchUsersUseCase.execute(new SearchUsersRequest({ userId: user.id, query }));
   }
 }

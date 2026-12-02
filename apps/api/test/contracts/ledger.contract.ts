@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { INSUFFICIENT_FUNDS, type LedgerAccountProvisioner, type LedgerBalanceReader, type LedgerTransactionWriter } from '../../app/ports/Ledger.js';
-import { LedgerAccountRef } from '../../domain/vo/LedgerAccountRef.js';
-import { Money } from '../../domain/vo/Money.js';
+import { INSUFFICIENT_FUNDS, type LedgerAccountProvisioner, type LedgerBalanceReader, type LedgerTransactionWriter } from '../../src/modules/wallet/app/ports/Ledger.js';
+import { LedgerAccountRef } from '../../src/modules/wallet/domain/vo/LedgerAccountRef.js';
+import { Money } from '../../src/modules/wallet/domain/vo/Money.js';
 
 type Ledger = LedgerAccountProvisioner & LedgerTransactionWriter & LedgerBalanceReader;
 

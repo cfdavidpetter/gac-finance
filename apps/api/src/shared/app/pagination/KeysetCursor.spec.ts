@@ -1,14 +1,14 @@
 import { InvalidValueException } from '@gac/core';
 import { describe, expect, it } from 'vitest';
-import { ActivityCursor } from './ActivityCursor.js';
+import { KeysetCursor } from './KeysetCursor.js';
 
 const position = { createdAt: new Date('2026-12-01T12:00:00.123Z'), id: '5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e' };
 
-describe('ActivityCursor', () => {
+describe('KeysetCursor', () => {
   it('round-trips the position, to the millisecond', () => {
-    const cursor = ActivityCursor.encode(position);
+    const cursor = KeysetCursor.encode(position);
     expect(cursor).toMatch(/^[\w-]+$/);
-    expect(ActivityCursor.decode(cursor)).toEqual(position);
+    expect(KeysetCursor.decode(cursor)).toEqual(position);
   });
 
   it('refuses anything it did not produce', () => {
@@ -20,7 +20,7 @@ describe('ActivityCursor', () => {
       encode({ t: position.createdAt.toISOString() }),
       encode(null),
     ]) {
-      expect(() => ActivityCursor.decode(bad)).toThrow(InvalidValueException);
+      expect(() => KeysetCursor.decode(bad)).toThrow(InvalidValueException);
     }
   });
 });

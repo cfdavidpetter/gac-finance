@@ -2,7 +2,7 @@ import type { KeycloakConfig } from '../../../../shared/infra/config/AppConfig.j
 import { type HttpClient, type HttpRequest, type HttpResponse, HttpTransportError } from '../../../../shared/infra/http/HttpClient.js';
 import type { CreateIdentityInput } from '../../app/ports/IdentityProvider.js';
 import { IdentityProviderUnavailableException, PasswordRejectedException } from '../../app/exceptions/index.js';
-import { EmailAlreadyRegisteredException } from '../../domain/exceptions/EmailAlreadyRegisteredException.js';
+import { EmailAlreadyRegisteredException } from '../../domain/exceptions/index.js';
 
 type TokenResponse = { access_token: string; expires_in: number };
 

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { LedgerAccountRef } from '../../../domain/vo/LedgerAccountRef.js';
-import { Money } from '../../../domain/vo/Money.js';
-import { describeLedgerContract } from '../ledger.contract.js';
-import { InMemoryLedger } from './InMemoryLedger.js';
+import { LedgerAccountRef } from '../../src/modules/wallet/domain/vo/LedgerAccountRef.js';
+import { Money } from '../../src/modules/wallet/domain/vo/Money.js';
+import { describeLedgerContract } from '../contracts/ledger.contract.js';
+import { InMemoryLedger } from './ledger.js';
 
 describeLedgerContract('in memory', () => new InMemoryLedger());
 
