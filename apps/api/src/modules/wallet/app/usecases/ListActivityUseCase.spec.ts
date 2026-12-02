@@ -15,7 +15,7 @@ async function setup(entries: (walletId: string) => ActivityEntry[] = () => []) 
   const db = new InMemoryWalletDb();
   const wallet = Wallet.open({ userId, now: NOW });
   await db.run(async (scope) => scope.registerNew(wallet));
-  const reader = { recentFor: vi.fn().mockResolvedValue(entries(wallet.id.value)) };
+  const reader = { list: vi.fn().mockResolvedValue(entries(wallet.id.value)), totals: vi.fn() };
   const useCase = new ListActivityUseCase(db, reader);
   return { wallet, reader, list: () => useCase.execute(new ListActivityRequest({ userId })) };
 }
@@ -42,7 +42,7 @@ describe('ListActivityUseCase', () => {
   it("asks for the last 3 operations of the caller's wallet", async () => {
     const { wallet, reader, list } = await setup();
     expect(await list()).toEqual({ items: [] });
-    expect(reader.recentFor).toHaveBeenCalledWith({ id: wallet.id.value, userId }, 3);
+    expect(reader.list).toHaveBeenCalledWith({ wallet: { id: wallet.id.value, userId }, limit: 3 });
   });
 
   it('a transfer sent is OUT, with the recipient as counterparty', async () => {
@@ -127,7 +127,7 @@ describe('ListActivityUseCase', () => {
   });
 
   it('answers WALLET_NOT_FOUND while the wallet does not exist', async () => {
-    const useCase = new ListActivityUseCase(new InMemoryWalletDb(), { recentFor: vi.fn() });
+    const useCase = new ListActivityUseCase(new InMemoryWalletDb(), { list: vi.fn(), totals: vi.fn() });
     await expect(useCase.execute(new ListActivityRequest({ userId }))).rejects.toBeInstanceOf(WalletNotFoundException);
   });
 });

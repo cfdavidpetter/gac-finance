@@ -19,6 +19,8 @@ import {
   WALLET_REPOSITORY,
 } from '../app/tokens.js';
 import { DepositUseCase } from '../app/usecases/DepositUseCase.js';
+import { ExportStatementUseCase } from '../app/usecases/ExportStatementUseCase.js';
+import { GetStatementUseCase } from '../app/usecases/GetStatementUseCase.js';
 import { GetWalletUseCase } from '../app/usecases/GetWalletUseCase.js';
 import { ListActivityUseCase } from '../app/usecases/ListActivityUseCase.js';
 import { OperatorReverseOperationUseCase } from '../app/usecases/OperatorReverseOperationUseCase.js';
@@ -81,6 +83,10 @@ import { FormanceLedgerAdapter } from './ledger/formance/FormanceLedgerAdapter.j
       ) => new ReverseOperationUseCase(wallets, operations, balances, settlement, clock), [WALLET_REPOSITORY, OPERATION_REPOSITORY, LEDGER_BALANCE_READER, OperationSettlement, CLOCK]),
     instrumentedUseCase(OperatorReverseOperationUseCase, (operations: OperationRepository, settlement: OperationSettlement, clock: Clock) =>
         new OperatorReverseOperationUseCase(operations, settlement, clock), [OPERATION_REPOSITORY, OperationSettlement, CLOCK]),
+    instrumentedUseCase(GetStatementUseCase, (wallets: WalletRepository, activity: ActivityReader, clock: Clock) =>
+        new GetStatementUseCase(wallets, activity, clock), [WALLET_REPOSITORY, ACTIVITY_READER, CLOCK]),
+    instrumentedUseCase(ExportStatementUseCase, (wallets: WalletRepository, activity: ActivityReader, clock: Clock) =>
+        new ExportStatementUseCase(wallets, activity, clock), [WALLET_REPOSITORY, ACTIVITY_READER, CLOCK]),
     instrumentedUseCase(ListActivityUseCase, (wallets: WalletRepository, activity: ActivityReader) => new ListActivityUseCase(wallets, activity), [WALLET_REPOSITORY, ACTIVITY_READER]),
     {
       provide: UserRegisteredHandler,

@@ -2,7 +2,7 @@ import 'server-only';
 import { ErrorCodes, type ErrorResponse, type TokenSetResponse, type UserResponse } from '@gac/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../session-cookies';
-import { callApi, isError } from './api-client';
+import { type ApiResult, callApi, isError } from './api-client';
 import { clearSession, readRefreshToken, writeSession } from './session';
 import { newTraceId } from './trace';
 
@@ -25,6 +25,14 @@ export function clientIpOf(request: Request): string | undefined {
 
 export function json(body: unknown, status: number): NextResponse {
   return NextResponse.json(body, { status, headers: { 'cache-control': 'no-store' } });
+}
+
+/** The API's answer as it came: JSON, or a file with its type and name. */
+function relay(result: ApiResult<unknown>): NextResponse {
+  if (!result.download) return json(result.body, result.status);
+  const headers: Record<string, string> = { 'content-type': result.download.contentType, 'cache-control': 'no-store' };
+  if (result.download.disposition) headers['content-disposition'] = result.download.disposition;
+  return new NextResponse(result.download.bytes as BodyInit, { status: result.status, headers });
 }
 
 /** Reads a JSON body. Returns null when the body is not valid JSON. */
@@ -67,7 +75,7 @@ export async function callApiAsUser(request: NextRequest, path: string, call: Us
 
   if (accessToken) {
     const result = await callApi(path, { ...call, accessToken, traceId });
-    if (result.status !== 401) return json(result.body, result.status);
+    if (result.status !== 401) return relay(result);
   }
 
   const refreshToken = await readRefreshToken(request.cookies.get(REFRESH_TOKEN_COOKIE)?.value);
@@ -83,7 +91,7 @@ export async function callApiAsUser(request: NextRequest, path: string, call: Us
 
   const tokens = refreshed.body as TokenSetResponse;
   const result = await callApi(path, { ...call, accessToken: tokens.accessToken, traceId });
-  const response = json(result.body, result.status);
+  const response = relay(result);
   await writeSession(response, tokens);
   return response;
 }

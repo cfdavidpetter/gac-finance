@@ -6,6 +6,8 @@ import { GET as getActivity } from './activity/route';
 import { POST as deposit } from './deposits/route';
 import { GET as getWallet } from './route';
 import { POST as reverse } from './operations/[id]/reversal/route';
+import { GET as exportStatement } from './statement/export/route';
+import { GET as getStatement } from './statement/route';
 import { POST as transfer } from './transfers/route';
 
 const WEB = 'http://web.test';
@@ -200,6 +202,60 @@ describe('POST /api/wallet/operations/:id/reversal', () => {
     const res = await reverse(post({}, { cookie: await sessionCookies(), 'idempotency-key': 'key-12345678' }, url), params('op1'));
     expect(res.status).toBe(422);
     await expect(res.json()).resolves.toMatchObject({ errors: [{ code: 'REVERSAL_NOT_COVERED' }] });
+  });
+});
+
+describe('GET /api/wallet/statement', () => {
+  const statement = { from: '2026-11-01', to: '2026-11-30', items: [], nextCursor: null, totals: { inCents: '0', outCents: '0' } };
+  const get = async (query: string, path = '/api/wallet/statement') =>
+    new NextRequest(`${WEB}${path}${query}`, { headers: { cookie: await sessionCookies() } });
+
+  it('relays the page, passing only the period and the cursor to the API', async () => {
+    const api = fakeFetch().reply({ status: 200, body: statement });
+
+    const res = await getStatement(await get('?from=2026-11-01&to=2026-11-30&cursor=abc&userId=someone-else&limit=9999'));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual(statement);
+    expect(api.calls[0]).toMatchObject({
+      url: `${TEST_API_URL}/wallet/statement?from=2026-11-01&to=2026-11-30&cursor=abc`,
+      headers: { authorization: 'Bearer access-1' },
+    });
+  });
+
+  it('without parameters, asks for the default period', async () => {
+    const api = fakeFetch().reply({ status: 200, body: statement });
+    await getStatement(await get(''));
+    expect(api.calls[0]!.url).toBe(`${TEST_API_URL}/wallet/statement`);
+  });
+
+  it('relays the CSV as a download, with its type and file name', async () => {
+    const csv = '\uFEFFData;Tipo\r\n';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(csv, {
+        status: 200,
+        headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="extrato-2026-11-01-a-2026-11-30.csv"' },
+      })),
+    );
+
+    const res = await exportStatement(await get('?from=2026-11-01&to=2026-11-30&cursor=ignored', '/api/wallet/statement/export'));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="extrato-2026-11-01-a-2026-11-30.csv"');
+    // Byte for byte: the BOM (EF BB BF) must survive, or Excel garbles the accents.
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(bytes).toEqual(new TextEncoder().encode(csv));
+    expect(vi.mocked(fetch).mock.calls[0]![0]).toBe(`${TEST_API_URL}/wallet/statement/export?from=2026-11-01&to=2026-11-30`);
+  });
+
+  it('an export refused by the API stays a JSON error', async () => {
+    fakeFetch().reply({ status: 400, body: envelope(400, 'VALIDATION_ERROR') });
+    const res = await exportStatement(await get('?from=2026-12-02&to=2026-12-01', '/api/wallet/statement/export'));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ errors: [{ code: 'VALIDATION_ERROR' }] });
   });
 });
 

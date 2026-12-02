@@ -1,10 +1,20 @@
-import { Body, Controller, Get, Headers, Param, Post, Res } from '@nestjs/common';
-import type { ActivityResponse, OperationResponse, WalletResponse } from '@gac/contracts';
+import { Body, Controller, Get, Headers, Param, Post, Query, Res } from '@nestjs/common';
+import type { ActivityResponse, OperationResponse, StatementResponse, WalletResponse } from '@gac/contracts';
 import type { FastifyReply } from 'fastify';
 import type { AuthUser } from '../../../../shared/infra/auth/AuthUser.js';
 import { CurrentUser } from '../../../../shared/infra/auth/decorators.js';
-import { DepositRequest, GetWalletRequest, ListActivityRequest, ReverseOperationRequest, TransferRequest } from '../../app/dtos/inputs.js';
+import {
+  DepositRequest,
+  ExportStatementRequest,
+  GetWalletRequest,
+  ListActivityRequest,
+  ReverseOperationRequest,
+  StatementRequest,
+  TransferRequest,
+} from '../../app/dtos/inputs.js';
 import { DepositUseCase } from '../../app/usecases/DepositUseCase.js';
+import { ExportStatementUseCase } from '../../app/usecases/ExportStatementUseCase.js';
+import { GetStatementUseCase } from '../../app/usecases/GetStatementUseCase.js';
 import { GetWalletUseCase } from '../../app/usecases/GetWalletUseCase.js';
 import { ListActivityUseCase } from '../../app/usecases/ListActivityUseCase.js';
 import { ReverseOperationUseCase } from '../../app/usecases/ReverseOperationUseCase.js';
@@ -20,6 +30,8 @@ export class WalletController {
     private readonly transfer: TransferUseCase,
     private readonly listActivity: ListActivityUseCase,
     private readonly reverse: ReverseOperationUseCase,
+    private readonly statement: GetStatementUseCase,
+    private readonly exportStatement: ExportStatementUseCase,
   ) {}
 
   @Get()
@@ -30,6 +42,27 @@ export class WalletController {
   @Get('activity')
   activity(@CurrentUser() user: AuthUser): Promise<ActivityResponse> {
     return this.listActivity.execute(new ListActivityRequest({ userId: user.id }));
+  }
+
+  /** One page of a period (`from`, `to` as YYYY-MM-DD; default the last 30 days); the next with `cursor`. */
+  @Get('statement')
+  getStatement(@CurrentUser() user: AuthUser, @Query() query: Record<string, unknown>): Promise<StatementResponse> {
+    return this.statement.execute(new StatementRequest({ userId: user.id, from: query.from, to: query.to, cursor: query.cursor }));
+  }
+
+  /** The whole period as a CSV download. */
+  @Get('statement/export')
+  async getStatementCsv(
+    @CurrentUser() user: AuthUser,
+    @Query() query: Record<string, unknown>,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<string> {
+    const file = await this.exportStatement.execute(new ExportStatementRequest({ userId: user.id, from: query.from, to: query.to }));
+    void reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="${file.filename}"`)
+      .header('cache-control', 'no-store');
+    return file.content;
   }
 
   /** 201 when the ledger confirmed it, 202 when the outcome is still pending (retry with the same key). */

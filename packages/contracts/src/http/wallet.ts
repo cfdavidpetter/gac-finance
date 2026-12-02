@@ -97,6 +97,29 @@ export const ReversalLimits = {
   reasonMaxLength: 140,
 } as const;
 
+/**
+ * GET /wallet/statement?from=YYYY-MM-DD&to=YYYY-MM-DD&cursor=...
+ * `from` and `to` are calendar days in São Paulo time, both included; without them, the last 30 days.
+ * Newest first, one page at a time: ask again with `nextCursor` until it is null.
+ */
+export type StatementResponse = {
+  from: string;
+  to: string;
+  items: ActivityItem[];
+  nextCursor: string | null;
+  /** Confirmed operations of the whole period, not only of this page. */
+  totals: { inCents: Cents; outCents: Cents };
+};
+
+/** GET /wallet/statement/export?from=...&to=... answers the whole period as CSV (Excel pt-BR: `;` and decimal comma). */
+export const StatementLimits = {
+  pageSize: 20,
+  defaultDays: 30,
+  /** Longest period, in days, for a page or an export. */
+  maxDays: 366,
+  timeZone: 'America/Sao_Paulo',
+} as const;
+
 export const ActivityLimits = {
   maxItems: 3,
 } as const;

@@ -3,7 +3,12 @@ import { ErrorCodes, type ErrorResponse } from '@gac/contracts';
 import { serverConfig } from './config';
 import { traceparentFor } from './trace';
 
-export type ApiResult<T> = { status: number; body: T | ErrorResponse };
+/** `body` is the parsed JSON. Any other content (a CSV) comes in `download`, as the exact bytes and their headers. */
+export type ApiResult<T> = {
+  status: number;
+  body: T | ErrorResponse;
+  download?: { bytes: Uint8Array; contentType: string; disposition: string | null };
+};
 
 type ApiRequest = {
   method?: 'GET' | 'POST';
@@ -40,6 +45,12 @@ export async function callApi<T>(
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    const contentType = response.headers.get('content-type') ?? '';
+    if (response.ok && contentType && !contentType.includes('application/json')) {
+      // Bytes, not text: decoding would drop the BOM a CSV needs for Excel to read its accents.
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return { status: response.status, body: undefined as T, download: { bytes, contentType, disposition: response.headers.get('content-disposition') } };
+    }
     const text = await response.text();
     return { status: response.status, body: text ? (JSON.parse(text) as T | ErrorResponse) : (undefined as T) };
   } catch {

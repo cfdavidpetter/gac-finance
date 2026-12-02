@@ -17,7 +17,7 @@ export class ListActivityUseCase implements UseCase<ListActivityRequest, Activit
     const wallet = await this.wallets.findByUserId(request.props.userId);
     if (!wallet) throw new WalletNotFoundException();
 
-    const entries = await this.activity.recentFor({ id: wallet.id.value, userId: wallet.userId }, ActivityLimits.maxItems);
+    const entries = await this.activity.list({ wallet: { id: wallet.id.value, userId: wallet.userId }, limit: ActivityLimits.maxItems });
     const owner = { walletId: wallet.id.value, userId: wallet.userId };
     return { items: entries.map((entry) => toActivityItem(entry, owner)) };
   }

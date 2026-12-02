@@ -22,6 +22,17 @@ export type ActivityEntry = {
  * else did to it that the ledger confirmed: transfers received, and reversals that took money back or gave it
  * back. Money on its way in is not shown until it arrives.
  */
+export type ActivityQuery = {
+  wallet: { id: string; userId: string };
+  /** Only operations created in [startsAt, endsBefore). */
+  period?: { startsAt: Date; endsBefore: Date };
+  /** Only what comes after this operation in the newest-first order (the next page). */
+  after?: { createdAt: Date; id: string };
+  limit: number;
+};
+
 export interface ActivityReader {
-  recentFor(wallet: { id: string; userId: string }, limit: number): Promise<ActivityEntry[]>;
+  list(query: ActivityQuery): Promise<ActivityEntry[]>;
+  /** POSTED operations of the period: what came into the wallet and what left it, in cents. */
+  totals(wallet: { id: string; userId: string }, period: { startsAt: Date; endsBefore: Date }): Promise<{ inCents: bigint; outCents: bigint }>;
 }

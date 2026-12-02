@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { Brand } from '@/components/Brand';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { ActivityList } from '@/features/wallet/components/ActivityList';
 import { BalanceCard } from '@/features/wallet/components/BalanceCard';
 import { getCurrentUser } from '@/lib/server/current-user';
@@ -10,22 +8,11 @@ import { getCurrentUser } from '@/lib/server/current-user';
 export const metadata: Metadata = { title: 'Início' };
 
 export default function HomePage() {
+  // Reads the session at request time, so it streams in behind the boundary.
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
-          <Brand href="/home" />
-          <SignOutButton />
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-4xl flex-1 p-6">
-        {/* Reads the session at request time, so it streams in behind the boundary. */}
-        <Suspense fallback={<ProfileSkeleton />}>
-          <Profile />
-        </Suspense>
-      </main>
-    </div>
+    <Suspense fallback={<ProfileSkeleton />}>
+      <Profile />
+    </Suspense>
   );
 }
 

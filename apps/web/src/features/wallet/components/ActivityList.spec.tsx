@@ -165,6 +165,12 @@ describe('ActivityList', () => {
     });
   });
 
+  it('links to the full statement', async () => {
+    fakeFetch().reply({ status: 200, body: { items: [] } });
+    renderWithProviders(<ActivityList />);
+    expect(within(region()).getByRole('link', { name: 'Ver extrato completo' })).toHaveAttribute('href', '/statement');
+  });
+
   it('says when there is nothing yet', async () => {
     fakeFetch().reply({ status: 200, body: { items: [] } });
     renderWithProviders(<ActivityList />);

@@ -84,3 +84,31 @@ export class OperatorReverseOperationRequest extends RequestDto<OperatorReverseO
     super(input, OperatorReverseOperationSchema);
   }
 }
+
+/** An empty query parameter (`from=`) is the same as none. */
+const OptionalParam = z
+  .string()
+  .optional()
+  .transform((v) => v || undefined);
+
+/** The day format and the period rules are domain rules (StatementPeriod). */
+export const StatementSchema = z.object({
+  userId: UserIdSchema,
+  from: OptionalParam,
+  to: OptionalParam,
+  cursor: OptionalParam,
+});
+export type StatementProps = z.infer<typeof StatementSchema>;
+export class StatementRequest extends RequestDto<StatementProps> {
+  constructor(input: unknown) {
+    super(input, StatementSchema);
+  }
+}
+
+export const ExportStatementSchema = StatementSchema.omit({ cursor: true });
+export type ExportStatementProps = z.infer<typeof ExportStatementSchema>;
+export class ExportStatementRequest extends RequestDto<ExportStatementProps> {
+  constructor(input: unknown) {
+    super(input, ExportStatementSchema);
+  }
+}

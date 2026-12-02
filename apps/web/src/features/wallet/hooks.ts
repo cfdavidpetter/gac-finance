@@ -5,19 +5,30 @@ import {
   type DepositBody,
   ErrorCodes,
   type OperationResponse,
+  type StatementResponse,
   type TransferBody,
   type UserSearchResponse,
   UserSearchLimits,
   type WalletResponse,
 } from '@gac/contracts';
-import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  keepPreviousData,
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import type { Day } from '@/lib/dates';
 import { ApiError, getJson, postJson } from '@/lib/http';
 
 export const walletKeys = {
   wallet: ['wallet'] as const,
   activity: ['wallet', 'activity'] as const,
+  statement: (from: Day, to: Day) => ['wallet', 'statement', from, to] as const,
   userSearch: (query: string) => ['users', 'search', query] as const,
 };
 
@@ -57,6 +68,52 @@ export function useActivity() {
     queryFn: () => getJson<ActivityResponse>('/api/wallet/activity'),
     retry: (count, error) => error.status !== 401 && count < 1,
   });
+}
+
+/** The statement of a period, one page at a time ("Carregar mais" asks for the next). Off while `period` is null. */
+export function useStatement(period: { from: Day; to: Day } | null) {
+  return useInfiniteQuery<StatementResponse, ApiError, InfiniteData<StatementResponse>, readonly unknown[], string | null>({
+    queryKey: walletKeys.statement(period?.from ?? '', period?.to ?? ''),
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ from: period!.from, to: period!.to });
+      if (pageParam) query.set('cursor', pageParam);
+      return getJson<StatementResponse>(`/api/wallet/statement?${query}`);
+    },
+    initialPageParam: null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: period !== null,
+    retry: (count, error) => error.status !== 401 && count < 1,
+  });
+}
+
+/** Downloads the CSV of a period with the file name the API gives it. */
+export function useStatementExport() {
+  return useMutation<void, ApiError, { from: Day; to: Day }>({
+    mutationFn: async ({ from, to }) => {
+      let response: Response;
+      try {
+        response = await fetch(`/api/wallet/statement/export?${new URLSearchParams({ from, to })}`);
+      } catch {
+        throw new ApiError(0, undefined, 'network error');
+      }
+      if (!response.ok) {
+        const envelope = await response.json().catch(() => null);
+        throw new ApiError(response.status, envelope?.errors?.[0]?.code, envelope?.errors?.[0]?.message ?? response.statusText);
+      }
+      const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `extrato-${from}-a-${to}.csv`;
+      saveFile(await response.blob(), name);
+    },
+  });
+}
+
+function saveFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  // Give the browser a moment to start the download before the URL goes away.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
